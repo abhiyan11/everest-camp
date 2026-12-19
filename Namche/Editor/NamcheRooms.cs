@@ -78,7 +78,7 @@ public static partial class NamcheSetup
         {
             string type = Type(h.parent.name), room = h == clothShop ? "Shop_Cloth" : h == armsShop ? "Shop_Arms" : "Home_" + type + (type == "L" ? 0 : opened % 2);
             string other = "Home_" + type + "_V" + (opened % 3);                // three out of five homes get one of the new layouts from namche-gen
-            if (room.StartsWith("Home_") && opened % 5 >= 2 && made.ContainsKey(other)) room = other;
+            if (room.StartsWith("Home_") && made.ContainsKey(other)) room = other;
             RItem ri;
             items.TryGetValue(room, out ri);
             OpenHouse(h, d.doors.First(x => x.type == type), ri, made, room);

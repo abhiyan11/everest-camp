@@ -7,6 +7,7 @@ mod content;
 mod data;
 mod mesh;
 mod more;
+mod sculpt;
 mod probe;
 mod world;
 
@@ -18,6 +19,7 @@ fn main() {
     let mut out = mesh::Out::default();
     content::clothes(&mut out);
     content::guns(&mut out);
+    println!("{} buildings modelled in Sculta", sculpt::load(&mut out, std::path::Path::new("models/obj")));
     content::buildings(&mut out);
     content::airport(&mut out);
     content::rooms(&mut out, &root);

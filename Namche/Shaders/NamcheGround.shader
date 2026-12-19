@@ -154,6 +154,33 @@ Shader "Namche/Ground"
                     rough = lerp(rough, Rough[k2], t);
                 }
 
+                // whatever the painted map says, rock takes the cliffs and scree gathers on the steep ground under them
+                half2 brk = SAMPLE_TEXTURE2D_ARRAY(_FarN, sampler_FarN, p.xz / 53, 2).xy - 0.5;
+                half sl = 1 - n.y;
+                half cliff = smoothstep(0.36, 0.56, sl + brk.x * 0.22);
+                half talus = smoothstep(0.2, 0.34, sl + brk.y * 0.2) * (1 - cliff);
+                UNITY_BRANCH if (k1 != 0 && k1 != 1 && cliff + talus > 0.02)
+                {
+                    int rk = cliff > talus ? 1 : 2;
+                    half3 rc, rb; half rh;
+                    Wrap(rk, p, dx, dy, n, Away(rk, off), rc, rb, rh);
+                    half t = saturate(((cliff + talus * 0.7) - 0.5 + (rh - height) * 0.45) / 0.2 + 0.5);
+                    colour = lerp(colour, rc, t); bump = lerp(bump, rb, t); height = lerp(height, rh, t);
+                    shine = lerp(shine, Shine[rk], t); rough = lerp(rough, Rough[rk], t);
+                    k1 = t > 0.5 ? rk : k1;
+                }
+                // close to the climber, grass and dry grass trade places in drifts so no meadow is one flat colour
+                UNITY_BRANCH if ((k1 == 3 || k1 == 4) && off < 260)
+                {
+                    int ko = k1 == 3 ? 4 : 3;
+                    half drift = smoothstep(0.1, 0.35, brk.x + brk.y * 0.6) * saturate((260 - off) / 80);
+                    UNITY_BRANCH if (drift > 0.02)
+                    {
+                        half3 gc, gb; half gh;
+                        Wrap(ko, p, dx, dy, n, Away(ko, off), gc, gb, gh);
+                        colour = lerp(colour, gc, drift); bump = lerp(bump, gb, drift); height = lerp(height, gh, drift);
+                    }
+                }
                 // the land is never one even colour: dry and lush patches, worn steep places, dust of snow high up
                 half2 wide = SAMPLE_TEXTURE2D_ARRAY(_FarN, sampler_FarN, p.xz / 437, 0).yz - 0.5, mid = SAMPLE_TEXTURE2D_ARRAY(_FarN, sampler_FarN, p.zx / 97, 3).xz - 0.5;
                 half patch = saturate(0.5 + wide.x * 0.9 + mid.x * 0.7), green = (k1 == 3 || k1 == 4 || k1 == 5) ? 1 : 0;
