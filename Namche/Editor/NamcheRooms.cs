@@ -56,6 +56,8 @@ public static partial class NamcheSetup
         Dictionary<string, RItem> items = d.items.ToDictionary(i => i.name);
         Dictionary<string, GameObject> made = new Dictionary<string, GameObject>();
         foreach (RItem i in d.items) made[i.name] = Furnish(i, raw, mats, items, made);
+        ExtraItems(mats);
+        foreach (var kv in extraMade) if (!made.ContainsKey(kv.Key)) made[kv.Key] = kv.Value;
 
         // the houses closest to the start are opened first
         NamchePlayer player = UnityEngine.Object.FindAnyObjectByType<NamchePlayer>();
@@ -75,7 +77,11 @@ public static partial class NamcheSetup
         foreach (Transform h in houses.Take(wanted).Union(new[] { clothShop, armsShop }).Where(h => h != null))
         {
             string type = Type(h.parent.name), room = h == clothShop ? "Shop_Cloth" : h == armsShop ? "Shop_Arms" : "Home_" + type + (type == "L" ? 0 : opened % 2);
-            OpenHouse(h, d.doors.First(x => x.type == type), items[room], made, room);
+            string other = "Home_" + type + "_V" + (opened % 3);                // three out of five homes get one of the new layouts from namche-gen
+            if (room.StartsWith("Home_") && opened % 5 >= 2 && made.ContainsKey(other)) room = other;
+            RItem ri;
+            items.TryGetValue(room, out ri);
+            OpenHouse(h, d.doors.First(x => x.type == type), ri, made, room);
             opened++;
             if (h != clothShop && h != armsShop || game == null) continue;
             Vector3 doorAt = h.TransformPoint(new Vector3(3.72f, 0.5f, 0f)), spot = OpenSpot(h.TransformPoint(new Vector3(8.2f, 0f, 0f)), 0.6f, -9999f, 0.93f);
@@ -258,7 +264,7 @@ public static partial class NamcheSetup
             LOD[] l = lg.GetLODs();
             for (int i = 0; i < l.Length && i < 2; i++) l[i].renderers = l[i].renderers.Concat(new Renderer[] { leaf.GetComponent<MeshRenderer>() }).ToArray();
             lg.SetLODs(l);
-            MeshRenderer stairs = Stairs(h, d);
+            MeshRenderer stairs = Stairs(h, d, room.StartsWith("Shop_") || d.type == "L");
             if (stairs != null)
             {
                 for (int i = 0; i < l.Length && i < 2; i++) l[i].renderers = l[i].renderers.Concat(new Renderer[] { stairs }).ToArray();
@@ -293,10 +299,12 @@ public static partial class NamcheSetup
     }
 
     /// The floor lies up to 1.5 m above the ground, so stone stairs lead from the door down to the porch and the land.
-    static MeshRenderer Stairs(Transform h, RDoor d)
+    /// Shops and lodges get a broad, easy flight: a landing at the door, low steps, stone side walls and a wide last step bedded into the ground.
+    static MeshRenderer Stairs(Transform h, RDoor d, bool grand)
     {
-        const float tread = 0.3f, rise = 0.19f;
-        float wide = d.type == "B" || d.type == "L" ? 1f : 0.72f;       // round the porch post
+        float tread = grand ? 0.36f : 0.3f, rise = grand ? 0.15f : 0.19f;
+        float wide = grand ? 1.15f : d.type == "B" || d.type == "L" ? 1f : 0.72f;       // round the porch post
+        float lastX = -1f, lastY = 0f, lowest = 0f;
         List<Vector3> v = new List<Vector3>();
         List<Vector2> uv = new List<Vector2>();
         List<int> t = new List<int>();
@@ -312,8 +320,16 @@ public static partial class NamcheSetup
             if (y - s > 0.06f)                                    // even a low sill: the door beam leaves no room to step up
             {
                 if (from < 0f) { from = x + tread / 2f; top = y; }
-                y = Mathf.Max(y - rise, s);
-                if (y - s > 0.03f) Block(v, uv, t, new Vector3(x, Mathf.Min(a, b) - 0.35f, mid - wide), new Vector3(x + tread + 0.02f, y, mid + wide));
+                if (!(grand && near)) y = Mathf.Max(y - rise, s);              // the first tread at a shop door is a level landing
+                float foot = Mathf.Min(a, b) - 0.35f;
+                if (y - s > 0.03f)
+                {
+                    float w = grand && y - rise <= s + 0.03f ? wide * 1.2f : wide;   // the bottom step flares out
+                    Block(v, uv, t, new Vector3(x, foot, mid - w), new Vector3(x + tread + 0.02f, y, mid + w));
+                    if (grand) for (int k = -1; k <= 1; k += 2)                 // knee-high side walls that follow the flight down
+                            Block(v, uv, t, new Vector3(x, foot, mid + k * (wide + 0.02f) - 0.07f), new Vector3(x + tread + 0.02f, y + 0.32f, mid + k * (wide + 0.02f) + 0.07f));
+                    lastX = x + tread + 0.02f; lastY = y; lowest = foot;
+                }
                 continue;
             }
             if (from >= 0f) { Ramp(g.transform, new Vector3(from, top, mid), new Vector3(x + tread * 0.5f, s, mid), wide, 0.9f); from = -1f; }
@@ -321,6 +337,12 @@ public static partial class NamcheSetup
             if (land) break;
         }
         if (from >= 0f) Ramp(g.transform, new Vector3(from, top, mid), new Vector3(d.x + 6f, y, mid), wide, 0.9f);
+        if (grand && lastX > 0f)                                         // a stone apron at the foot, sunk so its edge meets the land
+        {
+            bool l1, l2;
+            float ground = Mathf.Min(Under(h, lastX + 0.5f, lastY, mid + wide, out l1), Under(h, lastX + 0.5f, lastY, mid - wide, out l2));
+            Block(v, uv, t, new Vector3(lastX, Mathf.Min(lowest, ground - 0.3f), mid - wide * 1.45f), new Vector3(lastX + 0.9f, ground + 0.04f, mid + wide * 1.45f));
+        }
         if (v.Count == 0) { UnityEngine.Object.DestroyImmediate(g); return null; }
         Mesh m = new Mesh { name = "Stairs" };
         m.SetVertices(v);
@@ -380,8 +402,9 @@ public static partial class NamcheSetup
     {
         NamcheArms a = player.gameObject.AddComponent<NamcheArms>();
         List<GameObject> guns = new List<GameObject>();
-        foreach (string n in new[] { "pistol", "shotgun", "rifle", "khukuri" })
+        foreach (string n in new[] { "pistol", "shotgun", "rifle", "khukuri", "ar", "smg", "sniper" })       // in the order of NamcheArms.All
         {
+            if (!made.ContainsKey("Gun_" + n)) { Warn("the gun model Gun_" + n + " is missing; run Tools/namche-gen"); guns.Add(new GameObject("Gun_" + n + " (missing)")); continue; }
             GameObject g = (GameObject)PrefabUtility.InstantiatePrefab(made["Gun_" + n]);
             g.transform.SetParent(player.transform, false);
             g.layer = NamchePlayer.ActorLayer;

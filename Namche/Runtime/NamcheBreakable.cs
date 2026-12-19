@@ -10,6 +10,7 @@ public class NamcheBreakable : MonoBehaviour
     public Vector3 size = new Vector3(0.8f, 0.8f, 0.8f);
 
     static float lastSound;
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Forget() { lastSound = 0f; }   // Time.time starts again at 0 in every Play run
     Vector3 before;
     Rigidbody rb;
     bool broken;

@@ -16,8 +16,8 @@ public class NamcheVillager : MonoBehaviour
         "How are you?", "This jacket is warm.", "This khukuri is a good one.", "The dal bhat is ready.", "There is peace in the monastery.", "The load is heavy!", "See you again."
     };
 
-    public enum Role { Villager, Shopkeeper, LodgeOwner, Monk, Porter, Farmer, Shepherd, Elder, Child, Guide }
-    public enum Act { Idle, Sleep, Home, Pray, Work, Social, Wander, Carry, Herd, Shelter }
+    public enum Role { Villager, Shopkeeper, LodgeOwner, Monk, Porter, Farmer, Shepherd, Elder, Child, Guide, Youth, Trekker, Pilot, Trader }   // new ones only at the end: scenes store the number
+    public enum Act { Idle, Sleep, Home, Pray, Work, Social, Wander, Carry, Herd, Shelter, Play, Dance, Trek, Rest, Flee }
 
     [System.Serializable]
     public class Persona
@@ -45,6 +45,15 @@ public class NamcheVillager : MonoBehaviour
     public Vector3 homeAt, workAt, prayAt, meetAt, farAt;    // door step, work place, shrine centre, meeting place, far end of a carry
     public float workRadius = 8f, prayRadius = 9f;
     public float hourShift;                                  // this person's own lateness or earliness, in hours
+    public Vector3[] route = new Vector3[0];                 // trekkers: a road from the village out to a hamlet
+
+    /// Everyone outside, for meeting each other and hearing shots without searching the scene.
+    public static readonly List<NamcheVillager> All = new List<NamcheVillager>();
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Forget() { All.Clear(); player = null; }
+    void OnEnable() { if (!All.Contains(this)) All.Add(this); }
+    void OnDisable() { All.Remove(this); }
+
+    float fleeUntil, hurry = 1f, nextCall, danceSeed;
 
     static NamchePlayer player;
     Vector3 home;
@@ -144,7 +153,7 @@ public class NamcheVillager : MonoBehaviour
         if (n <= 1) ctx.Add(GreetCtx());
         NamcheWeather w = NamcheWeather.Main;
         if (w != null && (w.now != NamcheWeather.Kind.Clear || rnd.NextDouble() < 0.35)) ctx.Add("weather_" + w.now.ToString().ToLowerInvariant());
-        string doing = act == Act.Work ? "act_work" : act == Act.Pray ? "act_pray" : act == Act.Carry ? "act_carry" : act == Act.Herd ? "act_herd" : act == Act.Social ? "act_social" : act == Act.Wander ? "act_wander" : act == Act.Shelter ? "act_shelter" : act == Act.Home || act == Act.Sleep ? "act_home" : null;
+        string doing = act == Act.Work ? "act_work" : act == Act.Pray ? "act_pray" : act == Act.Carry ? "act_carry" : act == Act.Herd ? "act_herd" : act == Act.Social ? "act_social" : act == Act.Wander ? "act_wander" : act == Act.Shelter ? "act_shelter" : act == Act.Home || act == Act.Sleep ? "act_home" : act == Act.Play ? "act_play" : act == Act.Dance ? "act_dance" : act == Act.Trek ? "act_trek" : act == Act.Rest ? "act_rest" : act == Act.Flee ? "gunfire" : null;
         if (doing != null) ctx.Add(doing);
         ctx.Add("lore");
         if (trait == "funny") ctx.Add("joke");
@@ -210,6 +219,10 @@ public class NamcheVillager : MonoBehaviour
         { Role.Elder,    new[] { new Block(0f, Act.Sleep), new Block(6f, Act.Pray), new Block(9f, Act.Social), new Block(12f, Act.Home), new Block(14f, Act.Pray), new Block(16f, Act.Social), new Block(18.5f, Act.Home), new Block(20.5f, Act.Sleep) } },
         { Role.Child,    new[] { new Block(0f, Act.Sleep), new Block(7f, Act.Home), new Block(8f, Act.Wander), new Block(12f, Act.Home), new Block(13f, Act.Wander), new Block(18f, Act.Home), new Block(20f, Act.Sleep) } },
         { Role.Guide,    new[] { new Block(0f, Act.Sleep), new Block(6f, Act.Social), new Block(7f, Act.Wander), new Block(12f, Act.Social), new Block(13f, Act.Wander), new Block(17f, Act.Social), new Block(20f, Act.Home), new Block(22f, Act.Sleep) } },
+        { Role.Youth,    new[] { new Block(0f, Act.Sleep), new Block(7.5f, Act.Home), new Block(9f, Act.Wander), new Block(12f, Act.Home), new Block(13f, Act.Social), new Block(16f, Act.Wander), new Block(17.5f, Act.Dance), new Block(20.5f, Act.Social), new Block(22.5f, Act.Home), new Block(23.5f, Act.Sleep) } },
+        { Role.Trekker,  new[] { new Block(0f, Act.Sleep), new Block(6f, Act.Home), new Block(7f, Act.Trek), new Block(12f, Act.Rest), new Block(13f, Act.Trek), new Block(17f, Act.Social), new Block(19.5f, Act.Home), new Block(21f, Act.Sleep) } },
+        { Role.Pilot,    new[] { new Block(0f, Act.Sleep), new Block(6f, Act.Work), new Block(11f, Act.Social), new Block(12f, Act.Work), new Block(16f, Act.Social), new Block(18f, Act.Home), new Block(21f, Act.Sleep) } },
+        { Role.Trader,   new[] { new Block(0f, Act.Sleep), new Block(6.5f, Act.Home), new Block(7.5f, Act.Work), new Block(12f, Act.Home), new Block(13f, Act.Work), new Block(18f, Act.Social), new Block(20f, Act.Home), new Block(21.5f, Act.Sleep) } },
         { Role.Villager, new[] { new Block(0f, Act.Sleep), new Block(6f, Act.Pray), new Block(7f, Act.Home), new Block(8f, Act.Work), new Block(12f, Act.Home), new Block(13f, Act.Wander), new Block(15f, Act.Work), new Block(17.5f, Act.Social), new Block(19.5f, Act.Home), new Block(21.5f, Act.Sleep) } },
     };
 
@@ -221,9 +234,12 @@ public class NamcheVillager : MonoBehaviour
         Act a = day[0].act;
         foreach (Block b in day) if (h >= b.at) a = b.act;
         if (a == Act.Pray && me.piety < 0.3f) a = Act.Wander;                      // not everyone goes round the stupa every morning
+        if (a == Act.Wander && me.role == Role.Child) a = Act.Play;                // children run about and chase each other
+        if (a == Act.Trek && route.Length < 2) a = Act.Wander;
         NamcheWeather w = NamcheWeather.Main;
         bool foul = w != null && w.Fall > 0.35f;
-        if (foul && a != Act.Sleep && a != Act.Home && me.role != Role.Porter && me.role != Role.Shepherd) a = Act.Shelter;
+        if (foul && a != Act.Sleep && a != Act.Home && me.role != Role.Porter && me.role != Role.Shepherd && me.role != Role.Trekker) a = Act.Shelter;
+        if (foul && a == Act.Dance) a = Act.Shelter;
         return a;
     }
 
@@ -245,7 +261,57 @@ public class NamcheVillager : MonoBehaviour
             case Act.Wander: GoTo(Around(me.role == Role.Child || me.role == Role.Guide ? meetAt : homeAt, me.role == Role.Guide ? 120f : 45f)); break;
             case Act.Carry: outward = Vector3.Distance(transform.position, farAt) > Vector3.Distance(transform.position, workAt); GoTo(outward ? farAt : workAt); break;
             case Act.Herd: GoTo(Around(farAt, 55f)); break;
+            case Act.Play: GoTo(Around(meetAt, 22f)); break;
+            case Act.Dance: danceSeed = (float)rnd.NextDouble() * 10f; GoTo(Around(meetAt, 4f)); break;
+            case Act.Rest: GoTo(Around(workAt, 3f)); break;
+            case Act.Trek: Trek(); break;
         }
+    }
+
+    /// Out along the road and back again, from wherever they are on it.
+    void Trek()
+    {
+        int near = 0;
+        for (int i = 1; i < route.Length; i++) if ((route[i] - transform.position).sqrMagnitude < (route[near] - transform.position).sqrMagnitude) near = i;
+        outward = near < route.Length - 1 && (outward || near == 0);
+        way = new List<Vector3>();
+        if (outward) for (int i = near; i < route.Length; i++) way.Add(route[i]);
+        else for (int i = near; i >= 0; i--) way.Add(route[i]);
+        wayAt = 0;
+    }
+
+    /// A shot rang out nearby: run home and keep inside for a while.
+    public static void Gunshot(Vector3 at, float range)
+    {
+        foreach (NamcheVillager v in All)
+        {
+            if (v.inside || (v.transform.position - at).sqrMagnitude > range * range) continue;
+            v.Scare(at, false);
+        }
+    }
+
+    /// Hit by a shot or a blade: a cry and away.
+    public void Hit(Vector3 from) { Scare(from, true); }
+
+    void Scare(Vector3 from, bool hit)
+    {
+        if (rnd == null) return;
+        startle = 1f;
+        bool brave = me.role == Role.Monk || (me.role == Role.Elder && me.friendly < 0.4f);
+        if (NamcheTown.Main != null && !Talking && (hit || rnd.NextDouble() < 0.5))
+            Speak(NamcheTown.Main.Pick(hit ? "hurt" : brave ? "gunfire_scold" : "gunfire", me.role.ToString(), me.Trait, rnd), false, 1.3f);
+        if (!routine) return;
+        if (brave && !hit) { stopUntil = Time.time + 2f; return; }
+        act = Act.Flee;
+        planned = (Act)(-1);
+        fleeUntil = Time.time + 40f + (float)rnd.NextDouble() * 40f;
+        hurry = 2.3f;
+        stopUntil = 0f;
+        partner = null;
+        Vector3 away = transform.position - from;
+        away.y = 0f;
+        if ((homeAt - from).sqrMagnitude > 25f * 25f || Vector3.Dot(homeAt - transform.position, away) > 0f) GoTo(homeAt);
+        else { way = new List<Vector3> { transform.position + away.normalized * 30f }; wayAt = 0; }
     }
 
     Vector3 KoraPoint(float a) { return prayAt + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * prayRadius; }
@@ -287,6 +353,20 @@ public class NamcheVillager : MonoBehaviour
             case Act.Wander: stopUntil = Time.time + 3f + (float)rnd.NextDouble() * 8f; GoTo(Around(me.role == Role.Child || me.role == Role.Guide ? meetAt : homeAt, me.role == Role.Guide ? 120f : 45f)); break;
             case Act.Carry: outward = !outward; stopUntil = Time.time + 20f + (float)rnd.NextDouble() * 20f; GoTo(outward ? farAt : workAt); break;
             case Act.Herd: stopUntil = Time.time + 8f + (float)rnd.NextDouble() * 20f; GoTo(Around(farAt, 55f)); break;
+            case Act.Play:                                                      // tag: run after another child nearby, or off somewhere new
+                NamcheVillager other = null;
+                foreach (NamcheVillager v in All) if (v != this && v.me.role == Role.Child && v.act == Act.Play && !v.inside && (v.transform.position - transform.position).sqrMagnitude < 30f * 30f) { other = v; break; }
+                if (other != null && rnd.NextDouble() < 0.6) { way = new List<Vector3> { other.transform.position }; wayAt = 0; if (rnd.NextDouble() < 0.3 && NamcheTown.Main != null) Speak(NamcheTown.Main.Pick("play", me.role.ToString(), me.Trait, rnd), false, 0.8f); }
+                else { stopUntil = Time.time + (float)rnd.NextDouble() * 3f; GoTo(Around(meetAt, 22f)); }
+                break;
+            case Act.Dance: case Act.Rest: stopUntil = Time.time + 9999f; break;
+            case Act.Trek:                                                      // a stop for the view and a photo, then on or back
+                stopUntil = Time.time + 8f + (float)rnd.NextDouble() * 20f;
+                if (NamcheTown.Main != null && rnd.NextDouble() < 0.25) Speak(NamcheTown.Main.Pick("trek", me.role.ToString(), me.Trait, rnd), false, 0.7f);
+                outward = !outward;
+                Trek();
+                break;
+            case Act.Flee: Hide(true); break;
             default: stopUntil = Time.time + 5f; break;
         }
     }
@@ -301,7 +381,7 @@ public class NamcheVillager : MonoBehaviour
             Vector3 eye = player.cam != null ? player.cam.transform.position : player.transform.position;
             float far = (eye - transform.position).sqrMagnitude, limit = near ? range * 1.1f : range;
             Near(far < limit * limit);
-            if (routine) Plan();
+            if (routine && Time.time > fleeUntil) { if (act == Act.Flee) { hurry = 1f; planned = (Act)(-1); } Plan(); }
         }
         if (!near)
         {
@@ -380,6 +460,13 @@ public class NamcheVillager : MonoBehaviour
         // two people meeting on the square talk with each other
         if (act == Act.Social && dist < 22f && Time.time > chatAt && !Talking) Chat();
 
+        // traders call out to the climber walking past their stall
+        if (me.role == Role.Trader && act == Act.Work && dist < 14f && flat && Time.time > nextCall && !Talking && NamcheTown.Main != null)
+        {
+            nextCall = Time.time + 25f + (float)rnd.NextDouble() * 20f;
+            Speak(NamcheTown.Main.Pick("trader_call", me.role.ToString(), me.Trait, rnd), false, 1.1f);
+        }
+
         float want = transform.eulerAngles.y;
         float go = 0f;
         bool busy = Talking || close;
@@ -391,9 +478,12 @@ public class NamcheVillager : MonoBehaviour
             go = Walk(dt, true, out w2);
             if (go > 0f) want = w2;
         }
+        bool dancing = act == Act.Dance && go == 0f && !busy;
+        if (dancing) want += Mathf.Sin(Time.time * 1.7f + danceSeed) * 35f;        // turning to the beat
         Face(want, dt, false);
         body.look = Mathf.Lerp(body.look, Mathf.Clamp(Mathf.DeltaAngle(transform.eulerAngles.y, dist < 10f && (busy || dist < 5f) ? toward : want), -55f, 55f), 1f - Mathf.Exp(-5f * dt));
         Move(go, dt);
+        if (dancing) wavePose = 0.5f + 0.5f * Mathf.Sin(Time.time * 4.2f + danceSeed);   // arms up and down with the music
 
         // what the body does
         bool working = act == Act.Work && go == 0f && (me.role == Role.Farmer || me.role == Role.Villager);
@@ -416,7 +506,7 @@ public class NamcheVillager : MonoBehaviour
     {
         chatAt = Time.time + 5f + (float)rnd.NextDouble() * 6f;
         if (partner == null)
-            foreach (NamcheVillager v in FindObjectsByType<NamcheVillager>())
+            foreach (NamcheVillager v in All)
                 if (v != this && v.routine && v.act == Act.Social && !v.inside && v.partner == null && (v.transform.position - transform.position).sqrMagnitude < 4.5f * 4.5f) { partner = v; v.partner = this; break; }
         if (partner == null || partner.Talking || NamcheTown.Main == null || rnd.NextDouble() > 0.6f + me.talky * 0.4f) return;
         string a, b;
@@ -461,8 +551,11 @@ public class NamcheVillager : MonoBehaviour
     {
         float p = pace * Mathf.Lerp(0.85f, 1.2f, me.energy);
         if (me.role == Role.Child && act == Act.Wander) p *= 1.9f;
+        if (me.role == Role.Youth) p *= 1.08f;
         if (me.role == Role.Elder) p *= 0.75f;
         if (act == Act.Carry) p *= 0.8f;
+        if (act == Act.Play) p *= 1.6f;
+        p *= hurry;
         if (act == Act.Shelter || startle > 0.5f) p *= 1.7f;
         return p;
     }

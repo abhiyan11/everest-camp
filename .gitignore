@@ -2,3 +2,4 @@ Library/
 Temp/
 *.tmp
 __pycache__/
+Tools/namche-gen/target/

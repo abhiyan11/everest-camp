@@ -73,16 +73,17 @@ public class NamcheShop : MonoBehaviour
                     if ((NamchePurse.Guns >> n & 1) == 1) { below.text = "You already have it. Press X in the game to take it in your hand."; return; }
                     if (!Pay(w.price)) return;
                     NamchePurse.Guns |= 1 << n;
-                    if (n < 3) NamchePurse.Ammo[n] += w.pack;
+                    if (!w.blade) NamchePurse.Ammo[n] += w.pack;
                     arms.Take(n);
                     NamcheSounds.UI("Gun_Reload", 0.7f);
-                    below.text = n < 3 ? "Yours, with " + w.pack + " " + w.rounds + "." : "Yours. Keep it sharp.";
+                    below.text = !w.blade ? "Yours, with " + w.pack + " " + w.rounds + "." : "Yours. Keep it sharp.";
                 });
             }
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < NamcheArms.All.Length; i++)
             {
                 int n = i;
                 NamcheArms.Weapon w = NamcheArms.All[n];
+                if (w.blade) continue;
                 Add(char.ToUpperInvariant(w.rounds[0]) + w.rounds.Substring(1) + " x " + w.pack, "For the " + w.name, () => "Rs " + w.packPrice, () => { if (!Pay(w.packPrice)) return; NamchePurse.Ammo[n] += w.pack; below.text = "You have " + NamchePurse.Ammo[n] + " " + w.rounds + "."; });
             }
         }

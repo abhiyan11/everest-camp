@@ -13,15 +13,20 @@ public class NamcheArms : MonoBehaviour
         public string name, note, rounds, sound;
         public int price, mag, pack, packPrice, pellets = 1;
         public float wait, spread, push, kick, reload;
+        public bool blade, small, auto, scope;                // a knife; held in one hand; fires while the trigger is held; has a scope
         public Vector3 fore, muzzle;                          // where the left hand holds it, and where the shot leaves
     }
 
     public static readonly Weapon[] All =
     {
-        new Weapon { name = "Yeti 9 pistol", note = "Light and quick, 12 rounds", rounds = "pistol rounds", sound = "Gun_Pistol", price = 900, mag = 12, pack = 24, packPrice = 120, wait = 0.22f, spread = 0.9f, push = 5f, kick = 0.5f, reload = 1.2f, fore = new Vector3(-0.015f, -0.05f, 0.01f), muzzle = new Vector3(0f, 0.066f, 0.17f) },
+        new Weapon { name = "Yeti 9 pistol", note = "Light and quick, 12 rounds", rounds = "pistol rounds", sound = "Gun_Pistol", price = 900, mag = 12, pack = 24, packPrice = 120, wait = 0.22f, spread = 0.9f, push = 5f, kick = 0.5f, reload = 1.2f, fore = new Vector3(-0.015f, -0.05f, 0.01f), muzzle = new Vector3(0f, 0.066f, 0.17f), small = true },
         new Weapon { name = "Khumbu 12 shotgun", note = "Two barrels, smashes crates up close", rounds = "shells", sound = "Gun_Shotgun", price = 1800, mag = 2, pack = 12, packPrice = 180, pellets = 9, wait = 0.42f, spread = 3.2f, push = 5f, kick = 1.2f, reload = 1.7f, fore = new Vector3(0f, 0f, 0.36f), muzzle = new Vector3(0f, 0.062f, 0.8f) },
-        new Weapon { name = "Sagarmatha rifle", note = "Scoped, for long shots", rounds = "rifle rounds", sound = "Gun_Rifle", price = 3200, mag = 5, pack = 15, packPrice = 240, wait = 0.85f, spread = 0.12f, push = 22f, kick = 1f, reload = 2f, fore = new Vector3(0f, 0.005f, 0.36f), muzzle = new Vector3(0f, 0.062f, 0.93f) },
-        new Weapon { name = "Khukuri", note = "The curved knife of the Gurkhas", sound = "Swing", price = 450, wait = 0.55f, push = 9f },
+        new Weapon { name = "Sagarmatha rifle", note = "Scoped, for long shots", rounds = "rifle rounds", sound = "Gun_Rifle", price = 3200, mag = 5, pack = 15, packPrice = 240, wait = 0.85f, spread = 0.12f, push = 22f, kick = 1f, reload = 2f, fore = new Vector3(0f, 0.005f, 0.36f), muzzle = new Vector3(0f, 0.062f, 0.93f), scope = true },
+        new Weapon { name = "Khukuri", note = "The curved knife of the Gurkhas", sound = "Swing", price = 450, wait = 0.55f, push = 9f, blade = true },
+        // modern ones, made by Tools/namche-gen
+        new Weapon { name = "Annapurna AR-7 carbine", note = "Automatic, 30 rounds, red-dot sight", rounds = "5.56 rounds", sound = "Gun_AR", price = 5200, mag = 30, pack = 60, packPrice = 300, wait = 0.09f, spread = 0.55f, push = 9f, kick = 0.45f, reload = 1.8f, fore = new Vector3(0f, 0f, 0.45f), muzzle = new Vector3(0f, 0.05f, 0.84f), auto = true },
+        new Weapon { name = "Gorkha SMG-9", note = "Fast and quiet, 32 rounds", rounds = "9 mm rounds", sound = "Gun_SMG", price = 3800, mag = 32, pack = 64, packPrice = 200, wait = 0.065f, spread = 1.2f, push = 5f, kick = 0.3f, reload = 1.5f, fore = new Vector3(0f, -0.03f, 0.25f), muzzle = new Vector3(0f, 0.045f, 0.44f), auto = true },
+        new Weapon { name = "Everest .338 long rifle", note = "Bolt action, big scope, 5 rounds", rounds = ".338 rounds", sound = "Gun_Sniper", price = 7500, mag = 5, pack = 10, packPrice = 400, wait = 1.3f, spread = 0.05f, push = 40f, kick = 1.6f, reload = 2.6f, fore = new Vector3(0f, 0f, 0.5f), muzzle = new Vector3(0f, 0.05f, 1.17f), scope = true },
     };
 
     public GameObject[] models = new GameObject[0];           // in the order of the list above
@@ -35,15 +40,15 @@ public class NamcheArms : MonoBehaviour
     public static bool ScriptFire, ScriptAim, ScriptNext;     // for tests
     /// 0 to 1: how far the camera has moved in over the shoulder.
     public static float Zoom { get; private set; }
-    public static bool Scope { get { return me != null && me.held == 2; } }
+    public static bool Scope { get { return me != null && me.held >= 0 && All[me.held].scope; } }
     static NamcheArms me;
     static float waitUntil;
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Forget() { me = null; Zoom = 0f; waitUntil = 0f; ScriptFire = ScriptAim = ScriptNext = false; }
 
     NamchePlayer player;
-    readonly int[] loaded = new int[4];
+    readonly int[] loaded = new int[All.Length];
     int held = -1;                                            // -1: nothing in the hands
-    float nextShot, reloadAt, ready, kick, slash, hitAt = -1f, sayUntil, purseUntil;
+    float echoAt, nextShot, reloadAt, ready, kick, slash, hitAt = -1f, sayUntil, purseUntil;
     bool reloading;
     int purseWas = -1;
     GameObject screen;
@@ -61,11 +66,13 @@ public class NamcheArms : MonoBehaviour
 #if ENABLE_INPUT_SYSTEM
     static bool Free { get { return Mouse.current != null && Cursor.lockState == CursorLockMode.Locked; } }
     static bool Fire { get { return NamcheInput.Scripted ? Once(ref ScriptFire) : (Free && Mouse.current.leftButton.wasPressedThisFrame) || (Gamepad.current != null && Gamepad.current.rightShoulder.wasPressedThisFrame); } }
+    static bool FireHeld { get { return NamcheInput.Scripted ? Once(ref ScriptFire) : (Free && Mouse.current.leftButton.isPressed) || (Gamepad.current != null && Gamepad.current.rightShoulder.isPressed); } }
     static bool Aim { get { return NamcheInput.Scripted ? ScriptAim : (Free && Mouse.current.rightButton.isPressed) || (Gamepad.current != null && Gamepad.current.leftShoulder.isPressed); } }
     static bool Next { get { return NamcheInput.Scripted ? Once(ref ScriptNext) : (Keyboard.current != null && Keyboard.current[Key.X].wasPressedThisFrame) || (Gamepad.current != null && Gamepad.current.dpad.right.wasPressedThisFrame); } }
 #else
     static bool Free { get { return Cursor.lockState == CursorLockMode.Locked; } }
     static bool Fire { get { return NamcheInput.Scripted ? Once(ref ScriptFire) : Free && Input.GetMouseButtonDown(0); } }
+    static bool FireHeld { get { return NamcheInput.Scripted ? Once(ref ScriptFire) : Free && Input.GetMouseButton(0); } }
     static bool Aim { get { return NamcheInput.Scripted ? ScriptAim : Free && Input.GetMouseButton(1); } }
     static bool Next { get { return NamcheInput.Scripted ? Once(ref ScriptNext) : Input.GetKeyDown(KeyCode.X); } }
 #endif
@@ -80,10 +87,10 @@ public class NamcheArms : MonoBehaviour
         slash = 0f;
         hitAt = -1f;
         NamcheBody b = player.body;
-        b.Arm(n < 0 ? null : models[n].transform, n == 3, n == 0, n < 0 ? Vector3.zero : All[n].fore);
+        b.Arm(n < 0 ? null : models[n].transform, n >= 0 && All[n].blade, n >= 0 && All[n].small, n < 0 ? Vector3.zero : All[n].fore);
         if (n < 0) { b.ShowAxe(player.riding == null); return; }
         models[n].SetActive(true);
-        if (n < 3 && loaded[n] == 0 && NamchePurse.Ammo[n] > 0) Fill(n);
+        if (!All[n].blade && loaded[n] == 0 && NamchePurse.Ammo[n] > 0) Fill(n);
         NamcheSounds.Any("Cloth", 2, transform.position, 0.6f);
     }
 
@@ -101,7 +108,7 @@ public class NamcheArms : MonoBehaviour
         if (can && Next)
         {
             int n = held;
-            for (int i = 0; i < 5; i++) { n = n >= 3 ? -1 : n + 1; if (n < 0 || (NamchePurse.Guns >> n & 1) == 1) break; }
+            for (int i = 0; i <= All.Length; i++) { n = n >= All.Length - 1 ? -1 : n + 1; if (n < 0 || (NamchePurse.Guns >> n & 1) == 1) break; }
             if (n != held) Take(n);
             else if (NamchePurse.Guns == 0) Say("You have no weapon. Visit the shop Khukuri & Arms.");
         }
@@ -109,9 +116,9 @@ public class NamcheArms : MonoBehaviour
         if (held >= 0)
         {
             Weapon w = All[held];
-            bool quiet = Time.unscaledTime < waitUntil, fire = Fire && !quiet;
-            aim = held < 3 && Aim && !reloading;
-            if (held == 3) Blade(w, fire, dt);
+            bool quiet = Time.unscaledTime < waitUntil, fire = (w.auto ? FireHeld : Fire) && !quiet;
+            aim = !w.blade && Aim && !reloading;
+            if (w.blade) Blade(w, fire, dt);
             else
             {
                 if (reloading && Time.time > reloadAt) { reloading = false; Fill(held); NamchePurse.Save(); }
@@ -131,7 +138,7 @@ public class NamcheArms : MonoBehaviour
             }
         }
         ready = aim ? 0.35f : Mathf.Max(0f, ready - dt);
-        bool up = held >= 0 && held < 3 && ready > 0f && !reloading;
+        bool up = held >= 0 && !All[held].blade && ready > 0f && !reloading;
         NamcheBody body = player.body;
         kick = Mathf.Lerp(kick, 0f, 1f - Mathf.Exp(-11f * dt));
         body.aim = Mathf.MoveTowards(body.aim, up ? 1f : 0f, dt * 5.5f);
@@ -164,7 +171,10 @@ public class NamcheArms : MonoBehaviour
     {
         loaded[held]--;
         nextShot = Time.time + w.wait;
-        NamcheSounds.Play(w.sound, transform.position + Vector3.up * 1.4f, 1f, Random.Range(0.95f, 1.05f), 12f, 900f);
+        float pitch = Random.Range(0.95f, 1.05f);
+        NamcheSounds.Play(w.sound, transform.position + Vector3.up * 1.4f, 1f, pitch, 12f, 900f);
+        if (Time.time > echoAt) { NamcheSounds.Echo(w.sound, transform.position, w.auto ? 0.7f : 1f, pitch); echoAt = Time.time + (w.auto ? 0.45f : 0f); }   // a burst echoes as one
+        NamcheVillager.Gunshot(transform.position, w.sound == "Gun_SMG" ? 35f : 70f);
         player.Shake(w.kick * 0.22f);
         kick = w.kick;
         Transform cam = player.cam.transform;
@@ -185,7 +195,7 @@ public class NamcheArms : MonoBehaviour
         flash.enabled = true;
         flare.gameObject.SetActive(true);
         flare.SetPositionAndRotation(m, models[held].transform.rotation * Quaternion.Euler(0, 0, Random.value * 360f));
-        flare.localScale = Vector3.one * Random.Range(0.8f, 1.2f) * (held == 0 ? 0.6f : 1f);
+        flare.localScale = Vector3.one * Random.Range(0.8f, 1.2f) * (w.small ? 0.6f : w.sound == "Gun_SMG" ? 0.35f : 1f);
         CancelInvoke("Dark");
         Invoke("Dark", 0.05f);
         NamchePurse.Save();
@@ -198,6 +208,8 @@ public class NamcheArms : MonoBehaviour
         NamcheTarget t = h.collider.GetComponentInParent<NamcheTarget>();
         NamcheBreakable b = h.collider.GetComponentInParent<NamcheBreakable>();
         if (t != null) t.Shot(h.point);
+        NamcheVillager v = h.collider.GetComponentInParent<NamcheVillager>();
+        if (v != null) v.Hit(transform.position);
         if (b != null && b.breaks) b.Break(d * push * 0.6f);
         else if (h.rigidbody != null && !h.rigidbody.isKinematic) h.rigidbody.AddForceAtPosition(d * (push * 6f), h.point, ForceMode.Impulse);
         if (loud) NamcheSounds.Play("Gun_Hit", h.point, 0.7f, Random.Range(0.8f, 1.2f), 4f, 80f);
@@ -229,8 +241,9 @@ public class NamcheArms : MonoBehaviour
 
     void Display(bool aim)
     {
-        if (cross.gameObject.activeSelf != (held >= 0 && held < 3)) cross.gameObject.SetActive(held >= 0 && held < 3);
-        string a = held < 0 ? "" : held == 3 ? All[3].name : All[held].name + "   " + (reloading ? "..." : loaded[held].ToString()) + " / " + NamchePurse.Ammo[held];
+        bool gun = held >= 0 && !All[held].blade;
+        if (cross.gameObject.activeSelf != gun) cross.gameObject.SetActive(gun);
+        string a = held < 0 ? "" : !gun ? All[held].name : All[held].name + "   " + (reloading ? "..." : loaded[held].ToString()) + " / " + NamchePurse.Ammo[held];
         if (ammo.text != a) ammo.text = a;
         if (purseWas != NamchePurse.Money) { purseWas = NamchePurse.Money; purse.text = "Rs " + purseWas.ToString("N0", System.Globalization.CultureInfo.InvariantCulture); purseUntil = Time.time + 5f; }
         Color c = NamcheUI.Gold;

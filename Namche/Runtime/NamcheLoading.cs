@@ -5,7 +5,8 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-/// The opening: painted scenes that drift slowly while the map loads, the name of the game, and the thank-yous.
+/// The opening, in a dark theme: painted scenes that drift slowly behind a night-blue veil while the map loads,
+/// the name of the game, a card of special thanks with the team's profiles, a tip and a thin gold progress line.
 public class NamcheLoading : MonoBehaviour
 {
     [Serializable]
@@ -18,22 +19,24 @@ public class NamcheLoading : MonoBehaviour
 
     public Slide[] slides;
     public string title = "EVEREST CAMP";
-    public string thanksTitle = "FOLLOW US ON INSTAGRAM";
+    public string thanksHeader = "SPECIAL THANKS";
     public string[] thanks = { "@a_bn56", "@sugg.aam" };
+    public string[] thanksRoles = { "Creator  ·  Instagram", "Creator  ·  Instagram" };
+    public string subtitle = "A HIMALAYAN OPEN WORLD";
     public string mapScene = "Namche";
     public float slideSeconds = 6.5f, shortest = 9f;
 
     /// True while the loading screen covers the game.
     public static bool Active { get; set; }
 
-    static readonly Color Gold = new Color(1f, 0.77f, 0.28f), Ink = new Color(0.06f, 0.055f, 0.09f);
+    static readonly Color Gold = new Color(1f, 0.77f, 0.28f), Ink = new Color(0.02f, 0.02f, 0.035f), Night = new Color(0.016f, 0.02f, 0.035f), Mist = new Color(0.72f, 0.76f, 0.84f);
     static readonly string[] Tips =
     {
         "Press E next to a bike or a car to get on or in.", "Hold Space while riding to slide the back wheel.", "Hit something hard and you will come off the bike.",
         "Press M for the map, and 1 to 6 to travel.", "Running uses stamina. Uphill costs even more.", "Crates break. Barrels roll. Ramps are for jumping.", "The 4x4 climbs where the bike slips."
     };
     Font font;
-    RectTransform root, bar;
+    RectTransform root, bar, spin;
     CanvasGroup all;
     Text tip, go;
     RawImage[] back = new RawImage[2], front = new RawImage[2];
@@ -72,21 +75,53 @@ public class NamcheLoading : MonoBehaviour
             back[i] = g.GetComponentInChildren<RawImage>();
             front[i] = Picture("Front", g.transform, Color.white).GetComponent<RawImage>();
         }
-        Image shade = NamcheUI.Box(root, new Color(0.02f, 0.03f, 0.05f, 0.72f), Vector2.zero, Vector2.zero, Vector2.zero, NamcheUI.Fade);
-        shade.rectTransform.anchorMax = new Vector2(0.55f, 1f);
-        NamcheMenu.Snow(root, flakes, 70, 0.75f, 9f);
-        Label(title, 150, Color.white, new Vector2(0, 1), new Vector2(92, -70), TextAnchor.UpperLeft, 4f);
-        NamcheUI.Box(root, Gold, new Vector2(0, 1), new Vector2(98, -262), new Vector2(92, 5));
-        NamcheUI.Label(root, "NAMCHE  -  KHUMBU, NEPAL  -  3,440 M", 25, NamcheUI.Soft, new Vector2(0, 1), new Vector2(210, -249), TextAnchor.UpperLeft);
-        float y = 170f;
-        for (int i = thanks.Length - 1; i >= 0; i--) { Label(thanks[i], 78, Color.white, Vector2.zero, new Vector2(96, y), TextAnchor.LowerLeft, 3f); y += 88f; }
-        NamcheUI.Label(root, thanksTitle, 34, Gold, Vector2.zero, new Vector2(98, y + 6f), TextAnchor.LowerLeft);
-        tip = NamcheUI.Label(root, "", 28, new Color(1, 1, 1, 0.92f), Vector2.zero, new Vector2(98, 62), TextAnchor.LowerLeft);
-        go = NamcheUI.Label(root, "LOADING", 30, Color.white, new Vector2(1, 0), new Vector2(-92, 60), TextAnchor.LowerRight);
-        RectTransform line = Picture("Line", root, new Color(1, 1, 1, 0.18f));
-        line.anchorMin = Vector2.zero; line.anchorMax = new Vector2(1, 0); line.pivot = Vector2.zero; line.sizeDelta = new Vector2(0, 7); line.anchoredPosition = Vector2.zero;
+        // the dark veil: deep on the left where the words are, a falling shade at the top and the bottom, and a soft vignette
+        Image veil = NamcheUI.Box(root, new Color(Night.r, Night.g, Night.b, 0.93f), Vector2.zero, Vector2.zero, Vector2.zero, NamcheUI.Fade);
+        veil.rectTransform.anchorMax = new Vector2(0.62f, 1f);
+        NamcheUI.Stretch(Picture("Dim", root, new Color(Night.r, Night.g, Night.b, 0.38f)));
+        Image low = NamcheUI.Box(root, new Color(0f, 0f, 0f, 0.9f), Vector2.zero, Vector2.zero, Vector2.zero, NamcheUI.Rise);
+        low.rectTransform.anchorMax = new Vector2(1f, 0.42f);
+        Image high = NamcheUI.Box(root, new Color(0f, 0f, 0f, 0.7f), new Vector2(0f, 1f), Vector2.zero, Vector2.zero, NamcheUI.Rise);
+        high.rectTransform.anchorMin = new Vector2(0f, 0.8f); high.rectTransform.anchorMax = Vector2.one; high.rectTransform.pivot = new Vector2(0.5f, 0.5f); high.rectTransform.localScale = new Vector3(1f, -1f, 1f);
+        Image right = NamcheUI.Box(root, new Color(0f, 0f, 0f, 0.55f), Vector2.zero, Vector2.zero, Vector2.zero, NamcheUI.Fade);
+        right.rectTransform.anchorMin = new Vector2(0.86f, 0f); right.rectTransform.anchorMax = Vector2.one; right.rectTransform.pivot = new Vector2(0.5f, 0.5f); right.rectTransform.localScale = new Vector3(-1f, 1f, 1f);
+        NamcheMenu.Snow(root, flakes, 60, 0.45f, 9f);
+
+        // the name
+        Label(title, 150, Color.white, new Vector2(0, 1), new Vector2(92, -70), TextAnchor.UpperLeft, 3f);
+        NamcheUI.Box(root, Gold, new Vector2(0, 1), new Vector2(98, -262), new Vector2(92, 4));
+        NamcheUI.Label(root, "NAMCHE  ·  KHUMBU, NEPAL  ·  3,440 M", 25, Mist, new Vector2(0, 1), new Vector2(210, -249), TextAnchor.UpperLeft);
+        NamcheUI.Label(root, subtitle, 21, new Color(Gold.r, Gold.g, Gold.b, 0.85f), new Vector2(0, 1), new Vector2(98, -296), TextAnchor.UpperLeft);
+
+        // special thanks: a dark card with a gold edge and one row for every profile
+        float rowH = 92f, cardH = 86f + thanks.Length * rowH, cardY = 150f;
+        Image card = NamcheUI.Box(root, new Color(0.03f, 0.035f, 0.055f, 0.78f), Vector2.zero, new Vector2(92, cardY), new Vector2(560, cardH), NamcheUI.Bar);
+        card.rectTransform.pivot = Vector2.zero;
+        NamcheUI.Box(card.rectTransform, Gold, Vector2.zero, Vector2.zero, new Vector2(5, cardH)).rectTransform.pivot = Vector2.zero;
+        NamcheUI.Label(card.rectTransform, thanksHeader, 26, Gold, new Vector2(0, 1), new Vector2(36, -26), TextAnchor.UpperLeft);
+        NamcheUI.Box(card.rectTransform, new Color(1f, 1f, 1f, 0.08f), new Vector2(0, 1), new Vector2(36, -66), new Vector2(488, 2)).rectTransform.pivot = new Vector2(0f, 0.5f);
+        for (int i = 0; i < thanks.Length; i++)
+        {
+            float y = -84f - i * rowH;
+            string handle = thanks[i];
+            Image disc = NamcheUI.Box(card.rectTransform, Gold, new Vector2(0, 1), new Vector2(36, y), new Vector2(64, 64), NamcheUI.Disc);
+            disc.rectTransform.pivot = new Vector2(0f, 1f);
+            Image inner = NamcheUI.Box(disc.rectTransform, new Color(0.06f, 0.06f, 0.09f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(56, 56), NamcheUI.Disc);
+            string initial = handle.TrimStart('@').Length > 0 ? handle.TrimStart('@').Substring(0, 1).ToUpperInvariant() : "?";
+            NamcheUI.Label(inner.rectTransform, initial, 32, Gold, new Vector2(0.5f, 0.5f), Vector2.zero, TextAnchor.MiddleCenter, true, 0f);
+            NamcheUI.Label(card.rectTransform, handle, 44, Color.white, new Vector2(0, 1), new Vector2(122, y + 2f), TextAnchor.UpperLeft, true);
+            NamcheUI.Label(card.rectTransform, i < thanksRoles.Length ? thanksRoles[i] : "Instagram", 20, Mist, new Vector2(0, 1), new Vector2(124, y - 48f), TextAnchor.UpperLeft);
+        }
+
+        // a tip, and the progress
+        NamcheUI.Label(root, "TIP", 22, Gold, Vector2.zero, new Vector2(98, 66), TextAnchor.LowerLeft);
+        tip = NamcheUI.Label(root, "", 26, new Color(Mist.r, Mist.g, Mist.b, 0.95f), Vector2.zero, new Vector2(150, 64), TextAnchor.LowerLeft);
+        go = NamcheUI.Label(root, "LOADING", 26, Mist, new Vector2(1, 0), new Vector2(-92, 62), TextAnchor.LowerRight);
+        spin = NamcheUI.Box(root, Gold, new Vector2(1, 0), new Vector2(-330, 76), new Vector2(18, 18), NamcheUI.Diamond).rectTransform;
+        RectTransform line = Picture("Line", root, new Color(1, 1, 1, 0.08f));
+        line.anchorMin = Vector2.zero; line.anchorMax = new Vector2(1, 0); line.pivot = Vector2.zero; line.sizeDelta = new Vector2(0, 4); line.anchoredPosition = Vector2.zero;
         bar = Picture("Progress", root, Gold);
-        bar.anchorMin = bar.anchorMax = bar.pivot = Vector2.zero; bar.anchoredPosition = Vector2.zero; bar.sizeDelta = new Vector2(0, 7);
+        bar.anchorMin = bar.anchorMax = bar.pivot = Vector2.zero; bar.anchoredPosition = Vector2.zero; bar.sizeDelta = new Vector2(0, 4);
         Next();
     }
 
@@ -126,7 +161,9 @@ public class NamcheLoading : MonoBehaviour
         slideAt = Time.unscaledTime;
         Slide s = slides[slide];
         back[now].texture = s.back;
+        back[now].color = new Color(0.5f, 0.53f, 0.62f);                     // the paintings sit back in the dark
         front[now].texture = s.front;
+        front[now].color = new Color(0.86f, 0.86f, 0.9f);
         front[now].enabled = s.front != null;
         side[now].transform.SetSiblingIndex(2);                        // above the other slide, below the words
         tip.text = Tips[slide % Tips.Length];
@@ -176,7 +213,8 @@ public class NamcheLoading : MonoBehaviour
     void Update()
     {
         Animate();
-        bar.sizeDelta = new Vector2(root.rect.width * shown, 7);
+        bar.sizeDelta = new Vector2(root.rect.width * shown, 4);
+        spin.localRotation = Quaternion.Euler(0f, 0f, Time.unscaledTime * 180f);
         if (!failed) go.text = "LOADING   " + Mathf.RoundToInt(shown * 100f) + " %";
         NamcheMenu.Drift(flakes, Mathf.Min(Time.unscaledDeltaTime, 0.05f));
     }
