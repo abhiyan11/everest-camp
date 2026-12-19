@@ -59,6 +59,7 @@ public class NamcheHouse : MonoBehaviour
 
     void Show(bool on)
     {
+        roomRenderers = null;
         room.SetActive(on);
         if (!on) return;
         if (!lit)
@@ -70,21 +71,28 @@ public class NamcheHouse : MonoBehaviour
         Shade();
     }
 
+    private Renderer[] roomRenderers;
+    private MaterialPropertyBlock skyBlock;
+    private static readonly int[] ShA = { Shader.PropertyToID("unity_SHAr"), Shader.PropertyToID("unity_SHAg"), Shader.PropertyToID("unity_SHAb") };
+    private static readonly int[] ShB = { Shader.PropertyToID("unity_SHBr"), Shader.PropertyToID("unity_SHBg"), Shader.PropertyToID("unity_SHBb") };
+
     void Shade()
     {
         shade = Time.time + 3f;
         // indoors only part of the sky's light arrives
-        SphericalHarmonicsL2 sh = RenderSettings.ambientProbe * daylight;
-        MaterialPropertyBlock b = new MaterialPropertyBlock();
-        string[] c = { "r", "g", "b" };
+        SphericalHarmonicsL2 sh = RenderSettings.ambientProbe * (daylight * Mathf.Lerp(1f,.72f,NamcheSky.Night));
+        if (skyBlock == null) skyBlock = new MaterialPropertyBlock();
+        MaterialPropertyBlock b = skyBlock;
         for (int i = 0; i < 3; i++)
         {
-            b.SetVector("unity_SHA" + c[i], new Vector4(sh[i, 3], sh[i, 1], sh[i, 2], sh[i, 0] - sh[i, 6]));
-            b.SetVector("unity_SHB" + c[i], new Vector4(sh[i, 4], sh[i, 5], sh[i, 6] * 3f, sh[i, 7]));
+            b.SetVector(ShA[i], new Vector4(sh[i, 3], sh[i, 1], sh[i, 2], sh[i, 0] - sh[i, 6]));
+            b.SetVector(ShB[i], new Vector4(sh[i, 4], sh[i, 5], sh[i, 6] * 3f, sh[i, 7]));
         }
         b.SetVector("unity_SHC", new Vector4(sh[0, 8], sh[1, 8], sh[2, 8], 1f));
-        foreach (Renderer r in room.GetComponentsInChildren<Renderer>(true))
+        if (roomRenderers == null) roomRenderers = room.GetComponentsInChildren<Renderer>(true);
+        foreach (Renderer r in roomRenderers)
         {
+            if (r == null) continue;
             r.lightProbeUsage = LightProbeUsage.CustomProvided;
             r.SetPropertyBlock(b);
         }

@@ -34,6 +34,14 @@ public class NamcheBody : MonoBehaviour
     readonly Transform[] bone = new Transform[20];
     readonly Quaternion[] restRot = new Quaternion[20];
     readonly Vector3[] restPos = new Vector3[20];
+    private float strideFactor = 1f, idleOffset;
+    public void SetGait(float length, float offset)
+    {
+        strideFactor = Mathf.Clamp(length, .88f, 1.12f);
+        idleOffset = offset;
+        breathAt = Mathf.Repeat(offset, 2f * Mathf.PI);
+    }
+
     float phase, smooth, air, swim, lift0, lift1, drop;
     bool ready;
     readonly Quaternion[] wasRot = new Quaternion[20];
@@ -223,6 +231,7 @@ public class NamcheBody : MonoBehaviour
         // the stride grows with the speed, so the feet do not slide
         float go = Mathf.Clamp01(smooth / 1.2f), run = Smooth((smooth - 2.4f) / 2.2f), amp = Smooth(smooth / 0.45f);
         float cycle = Mathf.Lerp(Mathf.Lerp(0.62f, 1.46f, Mathf.Clamp01(smooth / 1.9f)), Mathf.Lerp(2.1f, 3.05f, Mathf.Clamp01((smooth - 2.6f) / 3f)), run), stance = Mathf.Lerp(0.61f, 0.31f, run);
+        cycle *= strideFactor;
         float paddle = Mathf.Clamp01(smooth / 0.7f) * swim;
         if (mode == Mode.Swim) phase += dt * Mathf.Lerp(0.5f, 0.72f, paddle);
         else if (mode == Mode.Air) phase += dt * smooth / cycle * 0.15f;                // the legs stop running in the air
@@ -231,7 +240,7 @@ public class NamcheBody : MonoBehaviour
         if (half != lastHalf) { lastHalf = half; if (go > 0.25f && mode != Mode.Air && step != null) step(mode == Mode.Swim ? -1f : smooth); }
         if (phase >= 1f) lastHalf -= 2;
         phase -= Mathf.Floor(phase);
-        float w = phase * Mathf.PI * 2f, time = Time.time;
+        float w = phase * Mathf.PI * 2f, time = Time.time + idleOffset;
 
         // standing: breath, weight from leg to leg, a look around
         float puff = climber != null ? 1f - climber.Stamina : 0f;
@@ -306,7 +315,7 @@ public class NamcheBody : MonoBehaviour
             }
         }
         // bending: forward under a load and over the hoe, back when startled
-        float t0 = Time.time, dig = Mathf.Sin(t0 * 2.6f);
+        float t0 = Time.time + idleOffset, dig = Mathf.Sin(t0 * 2.6f);
         float bendDown = carry * 14f + work * (22f + 14f * Mathf.Max(dig, 0f)) - startle * 12f;
         if (bendDown != 0f)
         {

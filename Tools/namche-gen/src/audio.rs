@@ -154,6 +154,26 @@ fn crowd(seed: u64) -> Vec<f32> {
     out
 }
 
+fn heli(seed: u64) -> Vec<f32> {                       // blade slap at about 21 Hz over turbine whine
+    let mut r = Rng(seed);
+    let n = (6.0 * SR) as usize;
+    let (mut lo, mut whine) = (Bq::new('l', 260.0, 0.8), Bq::new('b', 3400.0, 10.0));
+    (0..n).map(|i| {
+        let t = i as f32 / SR;
+        let ph = (t * 21.0).fract();
+        let slap = (-ph * 18.0).exp();
+        let w = r.n();
+        lo.f(w) * (0.5 + 2.2 * slap) + whine.f(w) * 0.35 + (TAU * 3410.0 * t).sin() * 0.03
+    }).collect()
+}
+
+fn hoof(seed: u64) -> Vec<f32> {                       // one hoof on stone: a dull knock with a short click
+    let mut r = Rng(seed);
+    let n = (0.18 * SR) as usize;
+    let (mut lo, mut hi) = (Bq::new('l', 500.0, 0.9), Bq::new('b', 2400.0, 3.0));
+    (0..n).map(|i| { let t = i as f32 / SR; let w = r.n(); lo.f(w) * 3.0 * (-t * 40.0).exp() + hi.f(w) * (-t * 120.0).exp() }).collect()
+}
+
 pub fn make(dir: &std::path::Path) {
     save(dir, "Gun_AR", shot(11, 1.6, 1.0, 1200.0, 0.8, 0.42, true));
     save(dir, "Gun_SMG", shot(12, 0.9, 0.5, 1800.0, 0.4, 0.22, true));
@@ -163,5 +183,9 @@ pub fn make(dir: &std::path::Path) {
     save(dir, "Plane", loopable(plane(40), 0.5));
     save(dir, "Chant", loopable(chant(41), 0.5));
     save(dir, "Crowd", loopable(crowd(42), 0.5));
-    println!("12 sounds in {}", dir.display());
+    save(dir, "Gun_AK", shot(14, 1.8, 1.1, 950.0, 1.0, 0.5, true));
+    save(dir, "Gun_Rev", shot(15, 1.4, 0.9, 1100.0, 0.9, 0.4, false));
+    save(dir, "Heli", loopable(heli(43), 0.5));
+    for k in 0..3u64 { save(dir, &format!("Hoof_{k}"), hoof(50 + k)); }
+    println!("19 sounds in {}", dir.display());
 }

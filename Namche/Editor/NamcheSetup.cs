@@ -97,6 +97,7 @@ public static partial class NamcheSetup
             Rooms(mats);
             ExtraWorld();                                                   // the airstrip is pressed into the land before people stand on it
             Villagers(mats);
+            KhumbuInstaller.Install();                                      // the domestic flight service: gate, stand, runway and boarding
             AssetDatabase.SaveAssets();
             EditorSceneManager.SaveScene(scene, Root + "/Namche.unity");
             LoadingScene();
@@ -716,14 +717,17 @@ t.drawTreesAndFoliage = false;                      // "Rocks and plants" draws 
         tone.mode.value = TonemappingMode.ACES;
         ColorAdjustments grade = look.Add<ColorAdjustments>(true);
         grade.postExposure.value = 0.32f;
-        grade.contrast.value = 13f;
-        grade.saturation.value = -8f;
+        grade.contrast.value = 16f;
+        grade.saturation.value = -2f;                                   // richer cloth, roofs and prayer flags
         WhiteBalance white = look.Add<WhiteBalance>(true);
         white.temperature.value = 3f;
         SplitToning split = look.Add<SplitToning>(true);                       // cool shadows, warm light
         split.shadows.value = new Color(0.43f, 0.49f, 0.57f);
         split.highlights.value = new Color(0.57f, 0.52f, 0.45f);
         split.balance.value = 8f;
+        ShadowsMidtonesHighlights tones = look.Add<ShadowsMidtonesHighlights>(true);   // deep blue-grey shade, clean midtones
+        tones.shadows.value = new Vector4(0.96f, 0.98f, 1.06f, -0.04f);
+        tones.highlights.value = new Vector4(1.03f, 1.0f, 0.96f, 0.02f);
         Vignette corners = look.Add<Vignette>(true);
         corners.intensity.value = 0.24f;
         corners.smoothness.value = 0.45f;
@@ -739,6 +743,13 @@ t.drawTreesAndFoliage = false;                      // "Rocks and plants" draws 
         {
             urp.shadowDistance = Mathf.Max(urp.shadowDistance, 400f);
             urp.shadowCascadeCount = 4;
+            SerializedObject so = new SerializedObject(urp);                 // crisp, soft-edged sun shadows
+            foreach (var kv in new (string, int)[] { ("m_MainLightShadowmapResolution", 4096), ("m_SoftShadowQuality", 3) }) { SerializedProperty sp = so.FindProperty(kv.Item1); if (sp != null) sp.intValue = kv.Item2; }
+            SerializedProperty soft = so.FindProperty("m_SoftShadowsSupported");
+            if (soft != null) soft.boolValue = true;
+            SerializedProperty hdr = so.FindProperty("m_SupportsHDR");
+            if (hdr != null) hdr.boolValue = true;
+            so.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(urp);
             Debug.Log("[Namche] set the shadow distance to " + urp.shadowDistance + " m in " + urp.name);
         }

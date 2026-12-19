@@ -47,6 +47,7 @@ public static partial class NamcheSetup
         {
             { "Black", "#1d1d21" }, { "Red", "#a8232b" }, { "Olive", "#59613c" }, { "Purple", "#4a2f6b" }, { "White", "#e9e6df" }, { "Maroon", "#5c1820" },
             { "Indigo", "#25305a" }, { "Saffron", "#d98a24" }, { "Green", "#2d6a3c" }, { "Pink", "#c45a8a" },
+            { "Blue", "#2457b8" }, { "Yellow", "#e0b021" }, { "Brown", "#5e4128" }, { "YakBlack", "#17140f" },
         }) Plain(mats, "M_X_Cloth_" + kv.Key, C(kv.Value), 0f, 0.12f);
         foreach (var kv in new Dictionary<string, string> { { "Blue", "#1f4fb0" }, { "White", "#f2f2f2" }, { "Red", "#c8252c" }, { "Green", "#2a8a3c" }, { "Yellow", "#e8c51c" } })
         {
@@ -61,6 +62,7 @@ public static partial class NamcheSetup
         Plain(mats, "M_X_Paint_Yellow", C("#e3b81f"), 0f, 0.4f);
         Plain(mats, "M_X_Paint_Orange", C("#f06a1a"), 0f, 0.3f);
         Plain(mats, "M_X_Paint_Green", C("#2f8a52"), 0f, 0.4f);
+        Plain(mats, "M_X_Bamboo", C("#b59a5a"), 0f, 0.35f);
         Plain(mats, "M_X_Polymer", C("#24262a"), 0.1f, 0.35f);
         Plain(mats, "M_X_Tan", C("#9c8160"), 0.05f, 0.3f);
         Plain(mats, "M_X_Asphalt", C("#3b3d40"), 0f, 0.18f);
@@ -91,7 +93,7 @@ public static partial class NamcheSetup
         return "Hips";
     }
 
-    static bool WomanWear(string[] wear) { return wear.Any(w => w == "Wear_Woman" || w.StartsWith("Wear_Gunyu") || w == "Wear_Bakhu"); }
+    static bool WomanWear(string[] wear) { return wear.Any(w => w == "Wear_Woman" || w.StartsWith("Wear_Gunyu") || w == "Wear_Bakhu" || w == "Wear_Haku"); }
 
     /// The airstrip pressed into the land, trees and rocks cleared, then every building, road and alley set down.
     static void ExtraWorld()
@@ -143,6 +145,7 @@ public static partial class NamcheSetup
             rocks.Rebuild();
         }
         Ambience(root, x);
+        Transport(root);
         NamcheGame game = UnityEngine.Object.FindAnyObjectByType<NamcheGame>();
         XSpot air = x.spots.FirstOrDefault(s => s.kind == "airstrip");
         if (game != null && air != null && game.places.All(p => p.name != "Airstrip"))
@@ -199,6 +202,48 @@ public static partial class NamcheSetup
     }
 
     /// Sounds of life: a plane at the strip, monks chanting, the market, dogs at night and yak bells at the pastures.
+    /// Local transport: yak, dzo and mule trains on the roads, and a helicopter based on the Namche helipad.
+    static void Transport(Transform root)
+    {
+        Transform t = new GameObject("Transport").transform;
+        t.SetParent(root, false);
+        GameObject Make(string name, Transform parent)
+        {
+            GameObject pf = ExtraPrefab(name);
+            if (pf == null) { Warn(name + " is missing; run Tools/namche-gen"); return null; }
+            GameObject g = (GameObject)PrefabUtility.InstantiatePrefab(pf);
+            g.transform.SetParent(parent, false);
+            foreach (Collider c in g.GetComponentsInChildren<Collider>()) UnityEngine.Object.DestroyImmediate(c);
+            return g;
+        }
+        Vector3[][] roads = ExtraRoutes();
+        string[] kinds = { "Ani_Yak", "Ani_Dzo", "Ani_Mule" };
+        int trains = 0;
+        for (int i = 0; i < roads.Length && trains < 8; i++)
+        {
+            if (roads[i].Length < 4) continue;
+            string kind = kinds[i % kinds.Length];
+            Transform train = new GameObject("Caravan " + kind.Substring(4)).transform;
+            train.SetParent(t, false);
+            List<Transform> herd = new List<Transform>();
+            for (int k = 0; k < 3 + i % 3; k++) { GameObject a = Make(kind, train); if (a != null) herd.Add(a.transform); }
+            if (herd.Count == 0) continue;
+            train.gameObject.AddComponent<NamcheCaravan>().Setup(roads[i].Select(OnLand).ToArray(), herd.ToArray(), kind == "Ani_Mule" ? 1.3f : 1.0f);
+            trains++;
+        }
+        XSpot[] pads = ExtraSpots("helipad"), strips = ExtraSpots("airstrip");
+        GameObject heli = pads.Length > 0 ? Make("Veh_Heli", t) : null;
+        if (heli != null)
+        {
+            GameObject rotor = Make("Veh_HeliRotor", heli.transform), tail = Make("Veh_HeliTail", heli.transform);
+            if (rotor != null) rotor.transform.localPosition = new Vector3(0f, 2.32f, 0.2f);
+            if (tail != null) tail.transform.localPosition = new Vector3(0.14f, 1.95f, -4.6f);
+            Vector3 pad = pads[0].At + Vector3.up * 0.1f, strip = strips.Length > 0 ? strips[0].At : pad + new Vector3(-3000f, 0f, 1500f);
+            heli.AddComponent<NamcheHeli>().Setup(rotor != null ? rotor.transform : null, tail != null ? tail.transform : null, pad, strip, new Vector3(5500f, pad.y, 6500f));
+        }
+        Debug.Log("[Namche] transport: " + trains + " pack trains" + (heli != null ? " and a helicopter" : ""));
+    }
+
     static void Ambience(Transform root, XFile x)
     {
         NamcheAmbience amb = new GameObject("Ambience").AddComponent<NamcheAmbience>();

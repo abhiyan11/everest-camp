@@ -34,6 +34,13 @@ public static partial class NamcheSetup
             // working people (15, 16): a pilot in a navy uniform, a trekker in a bright shell
             new Look { wear = new[] { "Hat_CapBlack" }, jacket = new Color(0.09f, 0.12f, 0.24f), size = 1.0f },
             new Look { wear = new[] { "Hat_BeanieSaffron" }, jacket = new Color(0.86f, 0.36f, 0.1f), size = 1.02f },
+            // everyday Khumbu and more Nepali dress (17 to 22): down jackets, haku patasi, bhadgaule topi
+            new Look { wear = new[] { "Hat_BeanieOlive", "Wear_DownRed" }, jacket = new Color(0.6f, 0.12f, 0.12f), size = 1.0f },
+            new Look { wear = new[] { "Wear_DownBlue" }, jacket = new Color(0.14f, 0.3f, 0.66f), size = 0.98f },
+            new Look { wear = new[] { "Hat_Fur", "Wear_DownYellow" }, jacket = new Color(0.82f, 0.64f, 0.12f), size = 1.01f },
+            new Look { wear = new[] { "Hat_CapBlack", "Wear_DownBlack", "Wear_Chain" }, jacket = new Color(0.1f, 0.1f, 0.11f), size = 0.97f },
+            new Look { wear = new[] { "Wear_Haku", "Wear_Shawl" }, jacket = new Color(0.1f, 0.08f, 0.09f), size = 0.92f },
+            new Look { wear = new[] { "Hat_Bhadgaule", "Wear_Daura" }, jacket = new Color(0.12f, 0.12f, 0.14f), size = 0.99f },
         };
     }
 

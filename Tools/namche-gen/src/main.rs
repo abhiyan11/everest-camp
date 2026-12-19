@@ -6,6 +6,7 @@ mod audio;
 mod content;
 mod data;
 mod mesh;
+mod more;
 mod probe;
 mod world;
 
@@ -20,11 +21,16 @@ fn main() {
     content::buildings(&mut out);
     content::airport(&mut out);
     content::rooms(&mut out, &root);
+    more::weapons(&mut out);
+    more::clothes(&mut out);
+    more::animals(&mut out);
+    more::heli(&mut out);
     let mut w = world::World::new(&d);
     let air = w.airstrip(&mut out);
     w.roads(&mut out, air);
     w.alleys(&mut out);
     w.buildings();
+    w.helipad();
     w.flush(&mut out);
     w.save();
     out.save(&root, "extra");

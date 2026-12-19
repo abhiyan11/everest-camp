@@ -402,7 +402,7 @@ public static partial class NamcheSetup
     {
         NamcheArms a = player.gameObject.AddComponent<NamcheArms>();
         List<GameObject> guns = new List<GameObject>();
-        foreach (string n in new[] { "pistol", "shotgun", "rifle", "khukuri", "ar", "smg", "sniper" })       // in the order of NamcheArms.All
+        foreach (string n in new[] { "pistol", "shotgun", "rifle", "khukuri", "ar", "smg", "sniper", "ak", "rev", "axe", "hasiya", "lathi" })       // in the order of NamcheArms.All
         {
             if (!made.ContainsKey("Gun_" + n)) { Warn("the gun model Gun_" + n + " is missing; run Tools/namche-gen"); guns.Add(new GameObject("Gun_" + n + " (missing)")); continue; }
             GameObject g = (GameObject)PrefabUtility.InstantiatePrefab(made["Gun_" + n]);
