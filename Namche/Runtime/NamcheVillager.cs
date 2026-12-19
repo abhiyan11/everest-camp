@@ -73,17 +73,83 @@ public class NamcheVillager : MonoBehaviour
     Transform head;
     NamcheVillager partner;
 
+    [SerializeField] private ResidentProfile residentProfile;
+    [SerializeField] private string residentId;
+    private System.Random soundRandom;
+    private string memoryKey;
+    private float mood, nextFoot;
+    float anger, nextGrump;                                  // anger rises when bumped, hit or shot near, and fades over a few minutes
+    Vector3 lastPlayer;
+    public float Anger { get { return anger; } }
+    bool Tough { get { return !woman && (me.role == Role.Porter || me.role == Role.Farmer || me.role == Role.Youth || me.role == Role.Villager || me.role == Role.Trader) && me.friendly < 0.6f; } }
+    private int soundIndex;
+    private static readonly string[] stone = { "Step_Stone_0", "Step_Stone_1", "Step_Stone_2", "Step_Stone_3" };
+    private static readonly string[] snow = { "Step_Snow_0", "Step_Snow_1", "Step_Snow_2", "Step_Snow_3" };
+    private static readonly string[] gravel = { "Step_Gravel_0", "Step_Gravel_1", "Step_Gravel_2", "Step_Gravel_3" };
+
+    public string ResidentId => residentId;
+    public void BindResident(string id, ResidentProfile defaults)
+    {
+        if (string.IsNullOrEmpty(residentId)) residentId = id;
+        if (residentProfile == null) residentProfile = defaults;
+    }
+
+    public static int IdentitySeed(string key)
+    {
+        unchecked
+        {
+            uint hash = 2166136261;
+            foreach (char c in key) hash = (hash ^ c) * 16777619;
+            return (int)(hash & 0x7fffffff);
+        }
+    }
+
+    private void OnDestroy() { if (body != null) body.step -= Footfall; }
+
+    private void Footfall(float velocity)
+    {
+        if (!near || inside || player == null || velocity <= 0f || Time.time < nextFoot) return;
+        Vector3 p = transform.position;
+        if ((p - player.transform.position).sqrMagnitude > 144f) return;
+        nextFoot = Time.time + .14f;
+        int i = soundIndex++ & 3;
+        NamcheWeather weather = NamcheWeather.Main;
+        bool snowy = weather != null && weather.Snow > .35f && p.y > weather.snowLine;
+        string clip = residentProfile.Boot(i);
+        if (string.IsNullOrEmpty(clip) || NamcheSounds.Clip(clip) == null)
+            clip = me.role == Role.Shepherd || act == Act.Trek ? gravel[i] : stone[i];
+        NamcheSounds.Play(snowy ? snow[i] : clip, p, .13f, voicePitch, 1.1f, 13f);
+        if (soundRandom.NextDouble() < residentProfile.ClothChance)
+        {
+            string cloth = residentProfile.Fabric(soundRandom.Next());
+            if (!string.IsNullOrEmpty(cloth)) NamcheSounds.Play(cloth, p + Vector3.up, .08f, voicePitch, 1f, 9f);
+        }
+    }
+
     void Start()
     {
         home = transform.position;
         heading = transform.eulerAngles.y;
-        voicePitch = Random.Range(0.94f, 1.06f);
-        waitUntil = Time.time + Random.Range(0f, 8f);
-        body.sit = sits ? 1f : 0f;
-        int seed = (name + transform.position).GetHashCode();
+        memoryKey = string.IsNullOrEmpty(residentId) ? name + "/" + me.voice.seed + "/" +
+            Mathf.RoundToInt(home.x * 10) + "/" + Mathf.RoundToInt(home.z * 10) : residentId;
+        int seed = IdentitySeed(memoryKey);
         rnd = new System.Random(seed);
+        soundRandom = new System.Random(seed ^ 0x2dc99);
+        voicePitch = .94f + .12f * (float)soundRandom.NextDouble();
+        waitUntil = Time.time + 8f * (float)rnd.NextDouble();
+        body.sit = sits ? 1f : 0f;
         if (string.IsNullOrEmpty(me.name)) me.name = "";
         if (me.voice.pitch <= 0f) me.voice = new NamcheBabble.Voice { pitch = woman ? 1.6f : 1f, rate = 1f, breath = 0.15f, timbre = woman ? 1.15f : 1f, seed = seed };
+        if (residentProfile != null)
+        {
+            pace *= residentProfile.Speed * (.94f + .12f * (float)rnd.NextDouble());
+            hourShift += residentProfile.Flex * (2f * (float)rnd.NextDouble() - 1f);
+            me.voice.rate = Mathf.Clamp(me.voice.rate * residentProfile.Rate * voicePitch, .65f, 1.55f);
+            me.voice.seed = seed;
+            body.SetGait(residentProfile.Stride * (.96f + .08f * (float)rnd.NextDouble()), 60f * (float)rnd.NextDouble());
+            soundIndex = seed & 3;
+            body.step += Footfall;
+        }
         solid = GetComponent<Collider>();
         talkUse = GetComponentInChildren<NamcheUse>(true);
         head = FindDeep(transform, "Head");
@@ -129,7 +195,7 @@ public class NamcheVillager : MonoBehaviour
     public bool Talking { get { return Time.time < talkUntil; } }
     public bool Indoors { get { return inside; } }
     public Act Doing { get { return act; } }
-    string Who { get { return string.IsNullOrEmpty(me.name) ? name : me.name; } }
+    string Who => memoryKey;
 
     /// E was pressed next to them.
     public void Talk()
@@ -147,6 +213,11 @@ public class NamcheVillager : MonoBehaviour
     {
         NamcheTown town = NamcheTown.Main;
         if (town == null) return English[2];
+        if (residentProfile != null && (act == Act.Work || act == Act.Carry || act == Act.Herd || act == Act.Shelter) && rnd.NextDouble() < .35)
+        {
+            string custom = residentProfile.Line(act == Act.Shelter, n);
+            if (!string.IsNullOrWhiteSpace(custom)) return custom;
+        }
         string role = me.role.ToString(), trait = me.Trait;
         List<string> ctx = new List<string>();
         if (n >= 4 && rnd.NextDouble() < 0.5) ctx.Add("again");
@@ -196,6 +267,18 @@ public class NamcheVillager : MonoBehaviour
     }
 
     /// Says a line in their own made-up voice. Asked: the subtitle at the bottom of the screen; overheard: floating above them.
+    void Grumble(string ctx)
+    {
+        nextGrump = Time.time + 4f + (float)rnd.NextDouble() * 3f;
+        if (NamcheTown.Main == null || Talking) return;
+        NamcheBabble.Voice keep = me.voice;                   // a sharper, faster voice while angry
+        me.voice.pitch *= 1.07f;
+        me.voice.rate *= 1.2f;
+        Speak(NamcheTown.Main.Pick(ctx, me.role.ToString(), me.Trait, rnd), false, 1.4f);
+        me.voice = keep;
+        wavePose = 1f;
+    }
+
     void Speak(string text, bool asked, float volume)
     {
         if (string.IsNullOrEmpty(text)) return;
@@ -233,6 +316,7 @@ public class NamcheVillager : MonoBehaviour
         float h = Mathf.Repeat(NamcheSky.Hour - hourShift, 24f);
         Act a = day[0].act;
         foreach (Block b in day) if (h >= b.at) a = b.act;
+        if (residentProfile != null) a = residentProfile.At(h, a);
         if (a == Act.Pray && me.piety < 0.3f) a = Act.Wander;                      // not everyone goes round the stupa every morning
         if (a == Act.Wander && me.role == Role.Child) a = Act.Play;                // children run about and chase each other
         if (a == Act.Trek && route.Length < 2) a = Act.Wander;
@@ -300,8 +384,10 @@ public class NamcheVillager : MonoBehaviour
         bool brave = me.role == Role.Monk || (me.role == Role.Elder && me.friendly < 0.4f);
         if (NamcheTown.Main != null && !Talking && (hit || rnd.NextDouble() < 0.5))
             Speak(NamcheTown.Main.Pick(hit ? "hurt" : brave ? "gunfire_scold" : "gunfire", me.role.ToString(), me.Trait, rnd), false, 1.3f);
+        anger += hit ? 1.2f : brave ? 0.5f : Tough ? 0.4f : 0.1f;
         if (!routine) return;
         if (brave && !hit) { stopUntil = Time.time + 2f; return; }
+        if (Tough && anger > 0.9f && anger < 2.4f && (hit || rnd.NextDouble() < 0.5)) { stopUntil = 0f; return; }   // stands up to the climber instead of running
         act = Act.Flee;
         planned = (Act)(-1);
         fleeUntil = Time.time + 40f + (float)rnd.NextDouble() * 40f;
@@ -381,6 +467,13 @@ public class NamcheVillager : MonoBehaviour
             Vector3 eye = player.cam != null ? player.cam.transform.position : player.transform.position;
             float far = (eye - transform.position).sqrMagnitude, limit = near ? range * 1.1f : range;
             Near(far < limit * limit);
+            if (residentProfile != null)
+            {
+                var weather = NamcheWeather.Main;
+                float target = (me.energy - .5f) * .5f + (act == Act.Social ? .3f : 0f)
+                    - (weather == null ? 0f : weather.Fall * .55f) - startle;
+                mood = Mathf.MoveTowards(mood, Mathf.Clamp(target, -1f, 1f), .08f);
+            }
             if (routine && Time.time > fleeUntil) { if (act == Act.Flee) { hurry = 1f; planned = (Act)(-1); } Plan(); }
         }
         if (!near)
@@ -442,12 +535,27 @@ public class NamcheVillager : MonoBehaviour
         if (ride != null && NamcheInput.Horn && dist < 18f && !Talking && NamcheTown.Main != null && rnd.NextDouble() < 0.5) Speak(NamcheTown.Main.Pick("horn", me.role.ToString(), me.Trait, rnd), false, 1f);
         startle = Mathf.MoveTowards(startle, 0f, dt * 1.4f);
 
+        // anger: shoved by a running climber, hit or shot near. Most glare and scold; the tough ones walk up and shout.
+        Vector3 pp = player.transform.position;
+        float pv = dt > 0f ? (pp - lastPlayer).magnitude / dt : 0f;
+        lastPlayer = pp;
+        anger = Mathf.MoveTowards(anger, 0f, dt * 0.02f);
+        if (ride == null && flat && dist < 1.1f && pv > 4.2f && pv < 30f && Time.time > nextGrump) { anger += 0.35f; Grumble("bumped"); }
+        if (anger > 0.45f && act != Act.Flee && flat && dist < 14f && ride == null)
+        {
+            Face(toward, dt, false);
+            Move(Tough && anger > 1f && dist > 1.7f ? pace * 1.25f : 0f, dt);
+            if (Time.time > nextGrump) Grumble(anger > 1f ? "angry_shout" : "angry");
+            Pose(dt);
+            return;
+        }
+
         // greet the climber passing by, once in a while, if they are the friendly kind
         bool close = dist < 2.8f && flat && ride == null;
-        if (!Talking && ride == null && flat && dist < 6f && Time.time > nextAmbient && NamcheTown.Main != null && Time.time - NamcheTown.Main.lastAmbient > NamcheTown.Main.ambientGap)
+        if (anger < 0.3f && !Talking && ride == null && flat && dist < 6f && Time.time > nextAmbient && NamcheTown.Main != null && Time.time - NamcheTown.Main.lastAmbient > NamcheTown.Main.ambientGap)
         {
             nextAmbient = Time.time + 90f + (float)rnd.NextDouble() * 60f;
-            if (rnd.NextDouble() < me.friendly * 0.8f)
+            if (rnd.NextDouble() < me.friendly * (.8f + mood * .2f))
             {
                 NamcheTown.Main.lastAmbient = Time.time;
                 if (!met && me.friendly > 0.5f) greetUntil = Time.time + 1.6f;
@@ -555,7 +663,7 @@ public class NamcheVillager : MonoBehaviour
         if (me.role == Role.Elder) p *= 0.75f;
         if (act == Act.Carry) p *= 0.8f;
         if (act == Act.Play) p *= 1.6f;
-        p *= hurry;
+        p *= hurry * (1f + .08f * mood);
         if (act == Act.Shelter || startle > 0.5f) p *= 1.7f;
         return p;
     }

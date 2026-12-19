@@ -27,6 +27,11 @@ public class NamcheArms : MonoBehaviour
         new Weapon { name = "Annapurna AR-7 carbine", note = "Automatic, 30 rounds, red-dot sight", rounds = "5.56 rounds", sound = "Gun_AR", price = 5200, mag = 30, pack = 60, packPrice = 300, wait = 0.09f, spread = 0.55f, push = 9f, kick = 0.45f, reload = 1.8f, fore = new Vector3(0f, 0f, 0.45f), muzzle = new Vector3(0f, 0.05f, 0.84f), auto = true },
         new Weapon { name = "Gorkha SMG-9", note = "Fast and quiet, 32 rounds", rounds = "9 mm rounds", sound = "Gun_SMG", price = 3800, mag = 32, pack = 64, packPrice = 200, wait = 0.065f, spread = 1.2f, push = 5f, kick = 0.3f, reload = 1.5f, fore = new Vector3(0f, -0.03f, 0.25f), muzzle = new Vector3(0f, 0.045f, 0.44f), auto = true },
         new Weapon { name = "Everest .338 long rifle", note = "Bolt action, big scope, 5 rounds", rounds = ".338 rounds", sound = "Gun_Sniper", price = 7500, mag = 5, pack = 10, packPrice = 400, wait = 1.3f, spread = 0.05f, push = 40f, kick = 1.6f, reload = 2.6f, fore = new Vector3(0f, 0f, 0.5f), muzzle = new Vector3(0f, 0.05f, 1.17f), scope = true },
+        new Weapon { name = "Kalash-pattern 7.62 rifle", note = "Automatic, 30 rounds, rugged and loud", rounds = "7.62 rounds", sound = "Gun_AK", price = 4600, mag = 30, pack = 60, packPrice = 320, wait = 0.1f, spread = 0.8f, push = 12f, kick = 0.6f, reload = 2f, fore = new Vector3(0f, 0f, 0.42f), muzzle = new Vector3(0f, 0.045f, 0.83f), auto = true },
+        new Weapon { name = "Six-shot revolver", note = "Heavy and slow, 6 rounds", rounds = ".357 rounds", sound = "Gun_Rev", price = 1400, mag = 6, pack = 18, packPrice = 150, wait = 0.45f, spread = 0.7f, push = 9f, kick = 0.9f, reload = 2.2f, fore = new Vector3(-0.015f, -0.05f, 0.01f), muzzle = new Vector3(0f, 0.06f, 0.2f), small = true },
+        new Weapon { name = "Ice axe", note = "A climber's axe: pick and adze", sound = "Swing", price = 600, wait = 0.7f, push = 11f, blade = true },
+        new Weapon { name = "Hasiya", note = "The curved sickle for grass and fodder", sound = "Swing", price = 250, wait = 0.45f, push = 7f, blade = true },
+        new Weapon { name = "Lathi", note = "A long bamboo staff with a long reach", sound = "Swing", price = 120, wait = 0.6f, push = 13f, blade = true },
     };
 
     public GameObject[] models = new GameObject[0];           // in the order of the list above
@@ -103,7 +108,7 @@ public class NamcheArms : MonoBehaviour
         if (screen.activeSelf != play) screen.SetActive(play);
         if (!play) return;
         float dt = Time.deltaTime;
-        bool can = player.riding == null && !player.Down && !player.Moving && !player.Swimming && !NamcheInput.MapUp;
+        bool can = !KhumbuFlight.Riding && player.riding == null && !player.Down && !player.Moving && !player.Swimming && !NamcheInput.MapUp;
         if (!can && held >= 0) Take(-1);
         if (can && Next)
         {

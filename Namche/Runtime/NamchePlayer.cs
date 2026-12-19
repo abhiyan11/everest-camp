@@ -64,8 +64,64 @@ public class NamchePlayer : MonoBehaviour
         return true;
     }
 
+    private Renderer[] passengerRenderers;
+    private bool[] previousVisibility;
+    private float cold, shelterCheck;
+    private bool sheltered;
+    public float Cold => cold;
+
+    public void BeginFlight()
+    {
+        if (passengerRenderers == null)
+        {
+            passengerRenderers = body.GetComponentsInChildren<Renderer>(true);
+            previousVisibility = new bool[passengerRenderers.Length];
+        }
+        for (int i = 0; i < passengerRenderers.Length; i++)
+        {
+            Renderer r = passengerRenderers[i];
+            if (r == null) continue;
+            previousVisibility[i] = r.forceRenderingOff;
+            r.forceRenderingOff = true;
+        }
+        body.speed = 0;
+        cc.enabled = false;
+        prompt = "";
+    }
+
+    public void EndFlight(Vector3 gate, float heading)
+    {
+        for (int i = 0; i < passengerRenderers.Length; i++)
+            if (passengerRenderers[i] != null) passengerRenderers[i].forceRenderingOff = previousVisibility[i];
+        if (Physics.Raycast(gate + Vector3.up * 1.5f, Vector3.down, out RaycastHit hit, 4f, SolidMask, QueryTriggerInteraction.Ignore))
+            gate = hit.point;
+        transform.SetPositionAndRotation(gate + Vector3.up * .08f, Quaternion.Euler(0,heading,0));
+        yaw = heading;
+        pitch = 10;
+        fall = 0;
+        planar = Vector3.zero;
+        prompt = "";
+        cc.enabled = true;
+    }
+
+    private float Exposure(float dt)
+    {
+        if (Time.time >= shelterCheck)
+        {
+            shelterCheck = Time.time + .5f;
+            sheltered = Physics.Raycast(transform.position + Vector3.up * 1.5f, Vector3.up, 10f, SolidMask, QueryTriggerInteraction.Ignore);
+        }
+        float height = Mathf.InverseLerp(400,1800,transform.position.y);
+        NamcheWeather w = NamcheWeather.Main;
+        float weather = w == null ? 0 : .3f * w.Fall + .2f * Mathf.InverseLerp(6,22,w.WindSpeed);
+        float target = sheltered ? 0 : Mathf.Clamp01(height * .55f + weather + NamcheSky.Night * .25f);
+        cold = Mathf.MoveTowards(cold,target,dt / (sheltered ? 18f : 90f));
+        return 1 + .22f * height + .25f * cold;
+    }
+
     void Update()
     {
+        if (KhumbuFlight.Riding) return;
         if (Time.timeScale == 0f || NamcheLoading.Active) return;                    // paused, or the start menu is open
         Time.timeScale = Time.unscaledTime < slowUntil ? 0.35f : 1f;
         if (health > 0f && Time.time > hurtAt + 6f) health = Mathf.Min(1f, health + Time.deltaTime / 45f);
@@ -91,6 +147,8 @@ public class NamchePlayer : MonoBehaviour
             }
             return;
         }
+        if (KhumbuFlight.TryBoard(this)) return;
+        if (prompt.Length > 0) { Walk(); return; }
         NamcheRide close = null;
         float best = float.MaxValue;
         foreach (NamcheRide r in NamcheRide.All)
@@ -121,8 +179,10 @@ public class NamchePlayer : MonoBehaviour
         float top = swimming ? swimSpeed * (tired ? 0.6f : 1f) : run ? runSpeed * Mathf.Lerp(0.82f, 1f, stamina * 4f) : walkSpeed;
         float uphill = Mathf.Clamp01(Vector3.Dot(wish.normalized, -Vector3.ProjectOnPlane(groundNormal, Vector3.up)) * 2f);
         float use = swimming ? (m.sqrMagnitude > 0.1f ? 1f / 70f : 0f) : run ? (1f + uphill * 1.2f) / 26f : 0f;
+        float exertion = Exposure(dt);
+        use *= exertion;
         if (use > 0f) { stamina = Mathf.Max(0f, stamina - use * dt); restFrom = Time.time + 0.8f; if (stamina <= 0f) tired = true; }
-        else if (Time.time > restFrom) stamina = Mathf.Min(1f, stamina + dt / (m.sqrMagnitude > 0.1f ? 11f : 5.5f));
+        else if (Time.time > restFrom) stamina = Mathf.Min(1f, stamina + dt / exertion / (m.sqrMagnitude > 0.1f ? 11f : 5.5f));
         if (tired && stamina > 0.3f) tired = false;
         if (!swimming && depth > 0.3f) top *= Mathf.Lerp(1f, 0.45f, depth);
 
@@ -408,7 +468,7 @@ public class NamchePlayer : MonoBehaviour
 
     void LateUpdate()
     {
-        if (cam == null || Time.timeScale == 0f || NamcheLoading.Active) return;
+        if (KhumbuFlight.Riding || cam == null || Time.timeScale == 0f || NamcheLoading.Active) return;
         float dt = Time.deltaTime;
         Vector2 look = NamcheInput.Look * ((1f - 0.55f * NamcheArms.Zoom)) * (mouseSpeed * NamcheSettings.Mouse);
         yaw += look.x;

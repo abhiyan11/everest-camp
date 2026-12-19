@@ -205,6 +205,23 @@
   {"ctx": "chat", "roles": "Trader", "trait": "", "text": "How much for the scarf?"},
   {"ctx": "chat", "roles": "", "trait": "", "text": "For you, special price."},
   {"ctx": "chat", "roles": "Trekker", "trait": "", "text": "Which way to the gompa?"},
-  {"ctx": "chat", "roles": "", "trait": "", "text": "Up the stone path, keep the wall on your right."}
- ]
+  {"ctx": "chat", "roles": "", "trait": "", "text": "Up the stone path, keep the wall on your right."},
+  {"ctx": "bumped", "roles": "", "trait": "", "text": "Oi! Watch where you run!"},
+  {"ctx": "bumped", "roles": "", "trait": "", "text": "Hey, careful, I nearly fell!"},
+  {"ctx": "bumped", "roles": "Porter", "trait": "", "text": "I'm carrying forty kilos here, slow down!"},
+  {"ctx": "bumped", "roles": "Elder", "trait": "", "text": "Young people, always in a hurry."},
+  {"ctx": "bumped", "roles": "", "trait": "grumpy", "text": "Do you not have eyes?"},
+  {"ctx": "angry", "roles": "", "trait": "", "text": "Why would you do that?"},
+  {"ctx": "angry", "roles": "", "trait": "", "text": "Stay away from me."},
+  {"ctx": "angry", "roles": "", "trait": "", "text": "This is our village, show some respect."},
+  {"ctx": "angry", "roles": "Elder", "trait": "", "text": "Shame on you. Go and cool your head."},
+  {"ctx": "angry", "roles": "Monk", "trait": "", "text": "Anger burns the one who holds it. Put that down."},
+  {"ctx": "angry", "roles": "Trader", "trait": "", "text": "You are scaring my customers away!"},
+  {"ctx": "angry", "roles": "", "trait": "grumpy", "text": "Go on, get out of here."},
+  {"ctx": "angry_shout", "roles": "", "trait": "", "text": "You want trouble? Come on then!"},
+  {"ctx": "angry_shout", "roles": "", "trait": "", "text": "Do that again and see what happens!"},
+  {"ctx": "angry_shout", "roles": "Porter", "trait": "", "text": "I carry loads up this hill every day, you don't frighten me!"},
+  {"ctx": "angry_shout", "roles": "Youth", "trait": "", "text": "Bro, are you crazy? Back off!"},
+  {"ctx": "angry_shout", "roles": "Farmer", "trait": "", "text": "I'll call the whole village on you!"}
+]
 }

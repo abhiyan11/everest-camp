@@ -16,6 +16,11 @@ A Himalayan open-world game for Unity 6 (URP), set on a 16 km map of the Khumbu 
 - **More buildings:** lodges and tea houses with coloured tin roofs, chortens, mani walls, kani gates, prayer-wheel houses, flag poles, market stalls, water taps and porters' rests
 - **More people:** young people in street clothes who dance on the square in the evening, trekkers who walk the roads, traders who call out from their stalls, pilots, and more Nepali dress (daura suruwal with the dhaka topi, gunyu cholo, the Sherpa bakhu). Children play tag, and everyone runs for cover at gunfire.
 - **Weapons:** a carbine and a submachine gun that fire while you hold the trigger, and a long rifle with a big scope
+- **Domestic flights you can ride:** stand at the passenger gate at the airstrip and press E while boarding; the plane taxis, takes off downhill, flies the route and lands uphill. Weather can delay it.
+- **Local transport:** yak, dzo and mule trains walk the roads with bells, and a rescue helicopter flies from the Namche helipad to the airstrip and up the valley
+- **More weapons:** an AK-pattern rifle, a revolver, and melee weapons: ice axe, hasiya sickle, lathi staff
+- **More clothes:** down jackets, Newar haku patasi and the bhadgaule topi
+- **Moods and anger:** run into people, hit them or shoot near them and they get angry; most scold you, the tough ones come up and shout
 
 ## Folders
 

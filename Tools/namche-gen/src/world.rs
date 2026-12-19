@@ -371,6 +371,25 @@ impl<'a> World<'a> {
     }
 
     /// The roads and alleys, one mesh for every 256 m square of the map.
+    /// A helipad on the flattest free shelf 180-600 m from the square: rescue and supply flights land here.
+    pub fn helipad(&mut self) {
+        let mut best: Option<(f32, f32, f32, f32)> = None;
+        for ring in 0..40 { for k in 0..48 {
+            let r = 180.0 + ring as f32 * 25.0; let a = k as f32 / 48.0 * std::f32::consts::TAU;
+            let (x, z) = (SQUARE.0 + r * a.cos(), SQUARE.1 + r * a.sin());
+            if let Some(y) = self.fits(x, z, 9.0, 0.45) {
+                let s = self.d.slope(x, z) + r / 6000.0;
+                if best.map_or(true, |b| s < b.3) { best = Some((x, y, z, s)); }
+            }
+        } }
+        if let Some((x, y, z, _)) = best {
+            self.flat.push(json!({"x": x, "z": z, "heading": 0.0, "length": 18.0, "width": 18.0, "c0": y, "grade": 0.0, "cross": 0.0, "edge": 10.0, "offsetT": 0.0}));
+            self.place("Air_Helipad", x, z, 0.0, Some(y), 14.0);
+            self.spots.push(json!({"kind": "helipad", "x": x, "y": y, "z": z}));
+            println!("helipad at ({x:.0}, {z:.0}), {y:.0} m");
+        }
+    }
+
     pub fn flush(&mut self, out: &mut Out) {
         let all = std::mem::take(&mut self.ribbons);
         for (_, it) in all { let name = it.name.clone(); out.push(it); self.place(&name, 0.0, 0.0, 0.0, Some(0.0), 0.0); }

@@ -111,14 +111,14 @@ public static partial class NamcheSetup
             case NamcheVillager.Role.Porter: return 4;
             case NamcheVillager.Role.Shepherd: return 1;
             case NamcheVillager.Role.Elder: return r.NextDouble() < 0.5 ? 1 : 3;
-            case NamcheVillager.Role.Guide: return r.NextDouble() < 0.5 ? 5 : 1;
+            case NamcheVillager.Role.Guide: return new[] { 5, 1, 17, 18, 19 }[r.Next(5)];
             case NamcheVillager.Role.Child: return r.NextDouble() < 0.5 ? 0 : 3;
-            case NamcheVillager.Role.Youth: return 6 + r.Next(4);
+            case NamcheVillager.Role.Youth: return new[] { 6, 7, 8, 9, 20 }[r.Next(5)];
             case NamcheVillager.Role.Pilot: return 15;
-            case NamcheVillager.Role.Trekker: return 16;
-            case NamcheVillager.Role.Trader: return new[] { 10, 11, 12, 14 }[r.Next(4)];
+            case NamcheVillager.Role.Trekker: return new[] { 16, 17, 18, 19 }[r.Next(4)];
+            case NamcheVillager.Role.Trader: return new[] { 10, 11, 12, 14, 21, 22 }[r.Next(6)];
             case NamcheVillager.Role.Farmer: return new[] { 0, 1, 3, 5, 10, 11, 13, 14 }[r.Next(8)];
-            default: return new[] { 0, 1, 3, 5, 3, 10, 11, 12, 13, 14 }[r.Next(10)];
+            default: return new[] { 0, 1, 3, 5, 3, 10, 11, 12, 13, 14, 17, 18, 21, 22 }[r.Next(14)];
         }
     }
 

@@ -35,6 +35,7 @@ public class NamcheGame : MonoBehaviour
     public float RenderScale { get { return scale; } }
     UniversalRenderPipelineAsset urp;
     bool travelling;
+    public bool Travelling => travelling;
     float time, slow, fast, scale;
     int frames;
 
@@ -180,7 +181,7 @@ public class NamcheGame : MonoBehaviour
     }
 
     public static string Height(Vector3 p) { return Mathf.RoundToInt(p.y + 3000f).ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " m"; }
-    public void Travel(int place) { if (!travelling && place < places.Length) StartCoroutine(Go(places[place])); }
+    public void Travel(int place) { if (!KhumbuFlight.Riding && !travelling && place >= 0 && place < places.Length) StartCoroutine(Go(places[place])); }
 
     /// Fades out, moves the climber and the last vehicle, and shows the name of the place.
     System.Collections.IEnumerator Go(Place p, string said = null)
@@ -204,7 +205,7 @@ public class NamcheGame : MonoBehaviour
         if (NamcheLoading.Active || menu == null || hud == null || menu.Open || NamcheShop.Open) return;
         int n = NamcheInput.Number;
         if (n > 0) Travel(n - 1);
-        if (NamcheInput.Map && !travelling) hud.ToggleMap();
+        if (NamcheInput.Map && !travelling && !KhumbuFlight.Riding) hud.ToggleMap();
         if (NamcheInput.Escape) { if (hud.MapOpen) hud.CloseMap(); else menu.OpenPause(); return; }
         if (NamcheInput.Click && Cursor.lockState != CursorLockMode.Locked && !NamcheInput.Scripted) NamchePlayer.Lock(true);
         if (NamcheInput.Help) hud.Hints();

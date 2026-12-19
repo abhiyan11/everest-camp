@@ -251,13 +251,13 @@ public class NamcheSky : MonoBehaviour
         float dark = night * (1f - overcast * 0.3f);
         if (grade != null) grade.postExposure.value = baseExposure + At(Exposure, e) + overcast * 0.15f;
         if (white != null) white.temperature.value = Mathf.Lerp(baseTemperature, -14f, dark) + Mathf.InverseLerp(12f, 0f, Mathf.Abs(e)) * (1f - night) * 6f;
-        if (bloom != null) bloom.intensity.value = Mathf.Lerp(baseBloom, 0.75f, dark);
-        if (grain != null) grain.intensity.value = 0.28f * dark;
+        if (bloom != null) bloom.intensity.value = Mathf.Lerp(baseBloom, 0.42f, dark);
+        if (grain != null) grain.intensity.value = 0.12f * dark;
 
         float glowOn = Mathf.InverseLerp(4f, -4f, e) * (0.55f + 0.45f * overcast);
         if (glowBase != null && Application.isPlaying)
             for (int i = 0; i < glowAtNight.Length; i++)
-                if (glowAtNight[i] != null) glowAtNight[i].SetColor("_EmissionColor", glowBase[i] + new Color(1f, 0.6f, 0.28f) * 2.2f * glowOn);
+                if (glowAtNight[i] != null) glowAtNight[i].SetColor("_EmissionColor", glowBase[i] + new Color(1f, 0.52f, 0.21f) * 2.5f * glowOn);
         Shader.SetGlobalFloat("_NamcheNightGlow", glowOn);
         if (Application.isPlaying)
             for (int i = 0; i < lamps.Length; i++)
