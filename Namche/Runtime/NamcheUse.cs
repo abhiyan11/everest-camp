@@ -99,7 +99,7 @@ public static class NamchePurse
 {
     public static int Money = 2500, Jacket, Guns;            // Guns: one bit for every weapon
     public static int Jackets = 1;                           // one bit for every jacket
-    public static readonly int[] Ammo = new int[4];
+    public static readonly int[] Ammo = new int[NamcheArms.All.Length];
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void Load()
@@ -108,7 +108,7 @@ public static class NamchePurse
         Jacket = PlayerPrefs.GetInt("ec_jacket", 0);
         Jackets = PlayerPrefs.GetInt("ec_jackets", 1) | 1;
         Guns = PlayerPrefs.GetInt("ec_guns", 0);
-        for (int i = 0; i < 3; i++) Ammo[i] = PlayerPrefs.GetInt("ec_ammo" + i, 0);
+        for (int i = 0; i < Ammo.Length; i++) Ammo[i] = PlayerPrefs.GetInt("ec_ammo" + i, 0);
     }
 
     public static void Save()
@@ -118,7 +118,7 @@ public static class NamchePurse
         PlayerPrefs.SetInt("ec_jacket", Jacket);
         PlayerPrefs.SetInt("ec_jackets", Jackets);
         PlayerPrefs.SetInt("ec_guns", Guns);
-        for (int i = 0; i < 3; i++) PlayerPrefs.SetInt("ec_ammo" + i, Ammo[i]);
+        for (int i = 0; i < Ammo.Length; i++) PlayerPrefs.SetInt("ec_ammo" + i, Ammo[i]);
         PlayerPrefs.Save();
     }
 }

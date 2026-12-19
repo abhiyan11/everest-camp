@@ -95,6 +95,7 @@ public static partial class NamcheSetup
             SunAndCamera(mats);
             Playable();
             Rooms(mats);
+            ExtraWorld();                                                   // the airstrip is pressed into the land before people stand on it
             Villagers(mats);
             AssetDatabase.SaveAssets();
             EditorSceneManager.SaveScene(scene, Root + "/Namche.unity");

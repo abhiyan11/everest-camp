@@ -113,7 +113,12 @@ public static partial class NamcheSetup
             case NamcheVillager.Role.Elder: return r.NextDouble() < 0.5 ? 1 : 3;
             case NamcheVillager.Role.Guide: return r.NextDouble() < 0.5 ? 5 : 1;
             case NamcheVillager.Role.Child: return r.NextDouble() < 0.5 ? 0 : 3;
-            default: return new[] { 0, 1, 3, 5, 3 }[r.Next(5)];
+            case NamcheVillager.Role.Youth: return 6 + r.Next(4);
+            case NamcheVillager.Role.Pilot: return 15;
+            case NamcheVillager.Role.Trekker: return 16;
+            case NamcheVillager.Role.Trader: return new[] { 10, 11, 12, 14 }[r.Next(4)];
+            case NamcheVillager.Role.Farmer: return new[] { 0, 1, 3, 5, 10, 11, 13, 14 }[r.Next(8)];
+            default: return new[] { 0, 1, 3, 5, 3, 10, 11, 12, 13, 14 }[r.Next(10)];
         }
     }
 
@@ -131,10 +136,14 @@ public static partial class NamcheSetup
         p.humour = f() * (role == NamcheVillager.Role.Monk ? 0.6f : 1f);
         float pitch = role == NamcheVillager.Role.Child ? 2.1f + f() * 0.4f : woman ? 1.55f + f() * 0.35f : role == NamcheVillager.Role.Monk ? 0.78f + f() * 0.12f : 0.9f + f() * 0.25f;
         if (role == NamcheVillager.Role.Elder) pitch *= 0.93f;
+        if (role == NamcheVillager.Role.Youth) pitch *= 1.06f;                     // young voices a little higher and quicker
+        if (role == NamcheVillager.Role.Trader) p.talky = 0.7f + f() * 0.3f;       // traders call out to everyone
+        if (role == NamcheVillager.Role.Youth) { p.energy = 0.75f + f() * 0.25f; p.humour = 0.5f + f() * 0.5f; p.piety *= 0.5f; }
+        if (role == NamcheVillager.Role.Trekker) { p.friendly = 0.6f + f() * 0.4f; p.piety *= 0.3f; }
         p.voice = new NamcheBabble.Voice
         {
             pitch = pitch,
-            rate = (role == NamcheVillager.Role.Elder ? 0.8f : 0.95f) + f() * 0.25f + p.talky * 0.1f,
+            rate = (role == NamcheVillager.Role.Elder ? 0.8f : role == NamcheVillager.Role.Youth ? 1.12f : role == NamcheVillager.Role.Trader ? 1.08f : 0.95f) + f() * 0.25f + p.talky * 0.1f,
             breath = role == NamcheVillager.Role.Elder ? 0.35f + f() * 0.2f : 0.08f + f() * 0.2f,
             timbre = role == NamcheVillager.Role.Child ? 1.3f : woman ? 1.15f + f() * 0.05f : 0.97f + f() * 0.06f,
             seed = seed,
@@ -187,8 +196,11 @@ public static partial class NamcheSetup
             new KeyValuePair<NamcheVillager.Role, int>(NamcheVillager.Role.Farmer, 9), new KeyValuePair<NamcheVillager.Role, int>(NamcheVillager.Role.Villager, 8),
             new KeyValuePair<NamcheVillager.Role, int>(NamcheVillager.Role.Porter, 5), new KeyValuePair<NamcheVillager.Role, int>(NamcheVillager.Role.Elder, 5),
             new KeyValuePair<NamcheVillager.Role, int>(NamcheVillager.Role.Child, 6), new KeyValuePair<NamcheVillager.Role, int>(NamcheVillager.Role.Guide, 4),
-            new KeyValuePair<NamcheVillager.Role, int>(NamcheVillager.Role.Monk, 5),
+            new KeyValuePair<NamcheVillager.Role, int>(NamcheVillager.Role.Monk, 5), new KeyValuePair<NamcheVillager.Role, int>(NamcheVillager.Role.Youth, 7),
+            new KeyValuePair<NamcheVillager.Role, int>(NamcheVillager.Role.Trekker, 5), new KeyValuePair<NamcheVillager.Role, int>(NamcheVillager.Role.Trader, 4),
         };
+        NamcheSetup.XSpot[] stalls = ExtraSpots("stall"), rests = ExtraSpots("rest");
+        Vector3[][] roads = ExtraRoutes();
         int house = 0, count = 0;
         foreach (var c in cast)
             for (int i = 0; i < c.Value; i++)
@@ -197,7 +209,7 @@ public static partial class NamcheSetup
                 int k = KindFor(role, r);
                 Vector3 homeAt = role == NamcheVillager.Role.Monk ? monasteryDoor : porches[(house++ * 3) % porches.Count];
                 NamcheVillager v = Put(kinds[k], homeAt, (float)r.NextDouble() * 360f, new[] { 0, 2, 13 }, all);
-                Routine(v, role, k == 3, r, count++);
+                Routine(v, role, WomanWear(Looks()[k].wear), r, count++);
                 v.homeAt = homeAt;
                 v.prayAt = role == NamcheVillager.Role.Monk || (role == NamcheVillager.Role.Elder && r.NextDouble() < 0.3) ? monastery.at : stupa.at;
                 v.prayRadius = v.prayAt == monastery.at ? monastery.radius : stupa.radius;
@@ -206,6 +218,15 @@ public static partial class NamcheSetup
                 v.workRadius = role == NamcheVillager.Role.Farmer ? 9f : 12f;
                 v.farAt = ends[r.Next(ends.Count)];
                 if (role == NamcheVillager.Role.Child) { v.transform.localScale *= 0.72f; v.pace = 1.1f; }
+                if (role == NamcheVillager.Role.Trader && stalls.Length > 0) { v.workAt = stalls[i % stalls.Length].At; v.workRadius = 3f; }
+                if (role == NamcheVillager.Role.Trekker && roads.Length > 0)
+                {
+                    v.route = roads[i % roads.Length].Select(p => OnLand(p)).ToArray();   // they walk the roads out to the hamlets and back
+                    v.farAt = v.route[v.route.Length - 1];
+                    v.workAt = rests.Length > 0 ? OnLand(rests[r.Next(rests.Length)].At) : v.meetAt;
+                    v.pace = 0.9f;
+                }
+                if (role == NamcheVillager.Role.Youth) v.meetAt = start;              // the square is where it happens
             }
 
         // far away: shepherds at the kharkas, monks at the gompas, farmers in the hamlets
@@ -221,7 +242,7 @@ public static partial class NamcheSetup
                 int k = KindFor(role, r);
                 Vector3 door = OnLand(V(s.door, c + new Vector3(3f, 0f, 0f)));
                 NamcheVillager v = Put(kinds[k], OpenSpot(door, 0.4f, -9999f, 0.9f, 12f), (float)r.NextDouble() * 360f, new[] { 0, 2, 13 }, all);
-                Routine(v, role, k == 3, r, count++);
+                Routine(v, role, WomanWear(Looks()[k].wear), r, count++);
                 v.homeAt = door;
                 v.workAt = OnLand(V(s.work, c));
                 v.farAt = role == NamcheVillager.Role.Shepherd ? v.workAt : c;
@@ -232,6 +253,20 @@ public static partial class NamcheSetup
                 far++;
             }
         }
+        // the airstrip: pilots and ground crew around the planes and the terminal
+        NamcheSetup.XSpot air = ExtraSpots("airstrip").FirstOrDefault();
+        if (air != null)
+            for (int i = 0; i < 3; i++)
+            {
+                NamcheVillager.Role role = i == 0 ? NamcheVillager.Role.Pilot : NamcheVillager.Role.Villager;
+                int k = i == 0 ? 15 : KindFor(role, r);
+                Vector3 at = OnLand(air.At + new Vector3(i * 4f, 0f, 3f));
+                NamcheVillager v = Put(kinds[k], at, (float)r.NextDouble() * 360f, new[] { 0, 2, 13 }, all);
+                Routine(v, i == 0 ? role : NamcheVillager.Role.Pilot, WomanWear(Looks()[k].wear), r, count++);
+                v.homeAt = v.workAt = v.meetAt = v.prayAt = v.farAt = at;
+                v.workRadius = 25f;
+                far++;
+            }
         Debug.Log("[Namche] " + count + " villagers with a day plan (" + far + " at far places).");
     }
 

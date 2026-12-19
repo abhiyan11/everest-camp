@@ -21,7 +21,9 @@ The map is 16.26 x 16.26 km, centred on Namche Bazaar. One menu item builds the 
 4. In the top menu, choose **Namche > Build the map (light, for small PCs)** to test first.
 5. If that runs well, choose **Namche > Build the map (full)**. It replaces the light version.
 
-The finished scene is saved as `Assets/Namche/Namche.unity`. Use **Namche > Go to** to jump to the village, monastery, shrine, river, meadow or lake.
+The finished scene is saved as `Assets/Namche/Namche.unity`. Use **Namche > Go to** to jump to the village, monastery, shrine, river, meadow, lake or airstrip.
+
+The airstrip, roads, alleys, new buildings, room layouts, clothes and guns come from `Tools/namche-gen` (Rust). Their files are already in `Data~`; to make them again after changing the tool, run `cargo run --release` in `Tools/namche-gen`, copy the new `Data~` and `Audio` files into the project, and build the map again. Without them the map still builds, with a warning in the Console.
 
 The light version has 15% of the trees, rocks and plants. The village and terrain are complete in both.
 
@@ -47,6 +49,9 @@ Open `Assets/Namche/Loading.unity` and press **Play** to start with the loading 
 | G | Change quality | Change quality |
 | H | Show or hide the keys | Show or hide the keys |
 | Esc | Pause menu | Pause menu |
+| X | Next weapon | |
+| Left mouse (hold) | Shoot; the carbine and the submachine gun keep firing while held | |
+| Right mouse | Aim; the rifles look through the scope | |
 
 A gamepad also works: left stick to move, right stick to look, triggers for gas and brake, Y to get on or off.
 

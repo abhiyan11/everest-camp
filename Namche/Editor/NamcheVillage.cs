@@ -20,6 +20,20 @@ public static partial class NamcheSetup
             new Look { wear = new[] { "Hat_Scarf", "Wear_Woman" }, jacket = new Color(0.42f, 0.12f, 0.28f), size = 0.92f },             // chuba with the striped apron
             new Look { wear = new[] { "Hat_Topi", "Wear_Tunic", "Wear_Doko" }, jacket = new Color(0.16f, 0.27f, 0.42f), size = 0.96f }, // porter
             new Look { wear = new[] { "Hat_Topi", "Wear_Tunic" }, jacket = new Color(0.36f, 0.22f, 0.12f), size = 0.97f },
+            // from namche-gen: young people in street clothes (6 to 9)
+            new Look { wear = new[] { "Hat_CapRed", "Wear_HoodieBlack", "Wear_Chain" }, jacket = new Color(0.1f, 0.1f, 0.11f), size = 0.98f },
+            new Look { wear = new[] { "Hat_BeanieOlive", "Wear_HoodieOlive" }, jacket = new Color(0.33f, 0.36f, 0.22f), size = 0.99f },
+            new Look { wear = new[] { "Hat_CapWhite", "Wear_HoodiePurple", "Wear_Chain" }, jacket = new Color(0.27f, 0.17f, 0.4f), size = 0.97f },
+            new Look { wear = new[] { "Hat_CapBlack", "Wear_HoodieRed" }, jacket = new Color(0.62f, 0.13f, 0.16f), size = 0.95f },
+            // more Nepali dress (10 to 14): daura suruwal with the dhaka topi, gunyu cholo, the Sherpa bakhu
+            new Look { wear = new[] { "Hat_Dhaka", "Wear_Daura" }, jacket = new Color(0.12f, 0.12f, 0.14f), size = 1.0f },
+            new Look { wear = new[] { "Wear_GunyuRed", "Wear_Shawl" }, jacket = new Color(0.5f, 0.1f, 0.14f), size = 0.92f },
+            new Look { wear = new[] { "Hat_Scarf", "Wear_GunyuPink" }, jacket = new Color(0.7f, 0.33f, 0.5f), size = 0.91f },
+            new Look { wear = new[] { "Wear_GunyuGreen", "Wear_Shawl" }, jacket = new Color(0.17f, 0.4f, 0.22f), size = 0.93f },
+            new Look { wear = new[] { "Hat_Fur", "Wear_Bakhu" }, jacket = new Color(0.55f, 0.15f, 0.12f), size = 0.92f },
+            // working people (15, 16): a pilot in a navy uniform, a trekker in a bright shell
+            new Look { wear = new[] { "Hat_CapBlack" }, jacket = new Color(0.09f, 0.12f, 0.24f), size = 1.0f },
+            new Look { wear = new[] { "Hat_BeanieSaffron" }, jacket = new Color(0.86f, 0.36f, 0.1f), size = 1.02f },
         };
     }
 
@@ -37,13 +51,14 @@ public static partial class NamcheSetup
         Dictionary<string, RItem> items = d.items.ToDictionary(i => i.name);
         Dictionary<string, GameObject> made = new Dictionary<string, GameObject>();
         foreach (RItem i in d.items) made[i.name] = Furnish(i, raw, mats, items, made);
+        foreach (var kv in extraMade) if (!made.ContainsKey(kv.Key)) made[kv.Key] = kv.Value;
         people = 0;
         nepaliLines = Tex("T_NepaliLines");
         NamchePlayer player = UnityEngine.Object.FindAnyObjectByType<NamchePlayer>();
         GameObject village = GameObject.Find("Village");
         if (player == null || village == null) { Warn("no player or village, so no villagers"); return; }
         Physics.SyncTransforms();
-        GameObject[] kinds = Looks().Select(l => Person(l, made)).ToArray();
+        GameObject[] kinds = Looks().Select(l => Person(l.wear.All(w => made.ContainsKey(w)) ? l : Looks()[0], made)).ToArray();     // a look whose clothes are missing falls back to the first, so the numbers stay
         if (kinds.Any(k => k == null)) { foreach (GameObject k in kinds) if (k != null) UnityEngine.Object.DestroyImmediate(k); Warn("the villagers could not be made"); }
         else
         {
@@ -128,7 +143,7 @@ public static partial class NamcheSetup
         {
             GameObject g = (GameObject)PrefabUtility.InstantiatePrefab(made[n]);
             g.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
-            g.transform.SetParent(Find(model, n.StartsWith("Hat") ? "Head" : n == "Wear_Shawl" || n == "Wear_Doko" ? "Chest" : "Hips"), true);
+            g.transform.SetParent(Find(model, WearBone(n)), true);
             g.name = n;
             shown.Add(g.GetComponent<MeshRenderer>());
         }
@@ -144,7 +159,7 @@ public static partial class NamcheSetup
         v.body = nb;
         v.shown = shown.ToArray();
         v.script = nepaliLines;
-        v.woman = look.wear.Contains("Wear_Woman");
+        v.woman = WomanWear(look.wear);
         GameObject use = new GameObject("Talk");
         use.transform.SetParent(man.transform, false);
         use.transform.localPosition = Vector3.up;

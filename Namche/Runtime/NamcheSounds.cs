@@ -8,12 +8,14 @@ public class NamcheSounds : MonoBehaviour
 
     static readonly Dictionary<string, AudioClip> all = new Dictionary<string, AudioClip>();
     static readonly List<AudioSource> pool = new List<AudioSource>();
+    static readonly List<AudioLowPassFilter> dull = new List<AudioLowPassFilter>();
+    static MonoBehaviour host;
     static AudioSource flat, music;
     static float musicWant;
     static int next;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void Forget() { all.Clear(); pool.Clear(); flat = music = null; musicWant = 0f; next = 0; }
+    static void Forget() { all.Clear(); pool.Clear(); dull.Clear(); host = null; flat = music = null; musicWant = 0f; next = 0; }
 
     void Awake()
     {
@@ -21,7 +23,7 @@ public class NamcheSounds : MonoBehaviour
         if (flat != null) return;
         GameObject g = new GameObject("Sounds");
         DontDestroyOnLoad(g);
-        g.AddComponent<Fader>();
+        host = g.AddComponent<Fader>();
         flat = g.AddComponent<AudioSource>();
         flat.playOnAwake = false;
         flat.ignoreListenerPause = true;
@@ -30,7 +32,7 @@ public class NamcheSounds : MonoBehaviour
         music.loop = true;
         music.volume = 0f;
         music.ignoreListenerPause = true;
-        for (int i = 0; i < 14; i++)
+        for (int i = 0; i < 20; i++)                                   // enough for an automatic weapon and its echoes
         {
             GameObject s = new GameObject("Sound");
             s.transform.SetParent(g.transform, false);
@@ -39,6 +41,9 @@ public class NamcheSounds : MonoBehaviour
             a.spatialBlend = 1f;
             a.dopplerLevel = 0f;
             pool.Add(a);
+            AudioLowPassFilter lp = s.AddComponent<AudioLowPassFilter>();
+            lp.cutoffFrequency = 22000f;
+            dull.Add(lp);
         }
     }
 
@@ -55,12 +60,16 @@ public class NamcheSounds : MonoBehaviour
     public static AudioClip Clip(string name) { AudioClip c; all.TryGetValue(name, out c); return c; }
 
     /// A sound somewhere in the world.
-    public static void Play(string name, Vector3 at, float volume = 1f, float pitch = 1f, float near = 2.5f, float far = 60f)
+    public static void Play(string name, Vector3 at, float volume = 1f, float pitch = 1f, float near = 2.5f, float far = 60f) { Play(name, at, volume, pitch, near, far, 22000f); }
+
+    static void Play(string name, Vector3 at, float volume, float pitch, float near, float far, float cutoff)
     {
         AudioClip c = Clip(name);
         if (c == null || pool.Count == 0 || volume <= 0.005f) return;
-        AudioSource s = pool[next = (next + 1) % pool.Count];
+        next = (next + 1) % pool.Count;
+        AudioSource s = pool[next];
         if (s == null) return;
+        if (next < dull.Count && dull[next] != null) dull[next].cutoffFrequency = cutoff;
         s.transform.position = at;
         s.clip = c;
         s.volume = volume;
@@ -68,6 +77,26 @@ public class NamcheSounds : MonoBehaviour
         s.minDistance = near;
         s.maxDistance = far;
         s.Play();
+    }
+
+    /// A loud sound comes back off the valley sides: two or three later, softer, duller copies from far away.
+    public static void Echo(string name, Vector3 at, float volume, float pitch = 1f)
+    {
+        if (host == null) return;
+        host.StartCoroutine(Echoes(name, at, volume, pitch));
+    }
+
+    static System.Collections.IEnumerator Echoes(string name, Vector3 at, float volume, float pitch)
+    {
+        Camera cam = Camera.main;
+        Vector3 ear = cam != null ? cam.transform.position : at;
+        float[] delay = { 0.32f, 0.85f, 1.6f }, loud = { 0.45f, 0.3f, 0.16f }, cut = { 2600f, 1600f, 900f };
+        for (int i = 0; i < 3; i++)
+        {
+            yield return new WaitForSeconds(i == 0 ? delay[0] : delay[i] - delay[i - 1]);
+            Vector3 side = Quaternion.Euler(0f, i * 137f + 40f, 0f) * Vector3.forward * (40f + i * 60f);   // a different slope each time
+            Play(name, ear + side, volume * loud[i], pitch * (1f - i * 0.03f), 30f, 400f, cut[i]);
+        }
     }
 
     /// One of several versions, so that steps never sound like a machine.
