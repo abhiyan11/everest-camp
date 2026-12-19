@@ -32,6 +32,7 @@ Shader "Namche/Ground"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
             #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_fragment _ _LIGHT_COOKIES
@@ -47,6 +48,7 @@ Shader "Namche/Ground"
             TEXTURE2D(_W0); SAMPLER(sampler_W0);
             TEXTURE2D(_W1); TEXTURE2D(_W2);
             float4 _I0, _I1, _I2;
+            float _NamcheWet, _NamcheSnow, _NamcheRain;           // from the weather: 0 when there is none
 
             // snow, rock, scree, grass, dry grass, forest, autumn, river bed, path
             static const half3 Mean[9] = { half3(0.7622,0.7682,0.8015), half3(0.1525,0.1431,0.1388), half3(0.1825,0.1689,0.1454), half3(0.1475,0.1442,0.0358), half3(0.2367,0.1814,0.0908), half3(0.0978,0.0820,0.0392), half3(0.3195,0.1418,0.0260), half3(0.2135,0.1976,0.1779), half3(0.2683,0.2095,0.1444) };
@@ -159,9 +161,21 @@ Shader "Namche/Ground"
                 colour *= 1 + (wide.y + mid.y) * 0.22;
                 half steep = 1 - n.y;
                 colour = lerp(colour, half3(0.21, 0.165, 0.115) * (0.6 + height * 0.9), green * smoothstep(0.30, 0.52, steep + mid.x * 0.25 + (0.5 - height) * 0.18) * 0.8);       // bare earth where it is too steep for grass
-                half dust = smoothstep(930, 1400, p.y + wide.x * 420 + mid.x * 160) * smoothstep(0.62, 0.86, n.y + (height - 0.5) * 0.30 + bump.y * 0.10) * (k1 == 0 ? 0 : 1);
+                // snow: a dusting high up, and after snowfall the snowline comes down the valley
+                half fresh = saturate(_NamcheSnow);
+                half line1 = lerp(930, 160, fresh);
+                half dust = smoothstep(line1, line1 + lerp(470, 260, fresh), p.y + wide.x * 420 + mid.x * 160) * smoothstep(lerp(0.62, 0.45, fresh), lerp(0.86, 0.70, fresh), n.y + (height - 0.5) * 0.30 + bump.y * 0.10) * (k1 == 0 ? 0 : 1);
                 colour = lerp(colour, half3(0.74, 0.76, 0.80), dust * 0.85);
                 shine = lerp(shine, 0.28, dust);
+                // rain: everything darker and glossier, water standing in the low places of paths and river beds
+                half wet = saturate(_NamcheWet) * (1 - dust);
+                half flat1 = smoothstep(0.93, 0.985, n.y);
+                half pool = wet * flat1 * saturate((0.42 - height) * 4) * ((k1 == 7 || k1 == 8) ? 1 : (k1 == 3 || k1 == 4) ? 0.35 : 0.15);
+                colour *= lerp(1, 0.62, wet * (k1 == 0 ? 0.2 : 1));
+                shine = lerp(shine, 0.55, wet * 0.6);
+                colour *= lerp(1, 0.75, pool);
+                shine = lerp(shine, 0.94, saturate(pool * 2.5));
+                rough *= 1 - saturate(pool * 2.5) * 0.9;
                 half hollow = saturate(0.42 + height * 1.15);                                                                   // dark gaps between stones and blades
                 colour *= lerp(1, hollow, 0.55 * (1 - smoothstep(20, 90, off)));
 
@@ -177,8 +191,8 @@ Shader "Namche/Ground"
                 d.shadowMask = half4(1, 1, 1, 1);
                 SurfaceData s = (SurfaceData)0;
                 s.albedo = colour;
-                s.smoothness = shine * (0.6 + 0.8 * height);
-                s.occlusion = lerp(0.5, 1, saturate(height * 1.3));
+                s.smoothness = lerp(shine * (0.6 + 0.8 * height), 0.92, saturate(pool * 2.5));
+                s.occlusion = lerp(0.5, 1, saturate(height * 1.3)) * ((k1 == 5 || k1 == 6) ? lerp(0.62, 1, smoothstep(40, 400, off)) : 1);   // the ground under the trees gets less of the sky
                 s.normalTS = half3(0, 0, 1);
                 s.alpha = 1;
                 half4 o = UniversalFragmentPBR(d, s);

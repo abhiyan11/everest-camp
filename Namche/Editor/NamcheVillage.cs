@@ -168,7 +168,6 @@ public static partial class NamcheSetup
     static void People(GameObject[] kinds, Vector3 start)
     {
         Transform all = new GameObject("Villagers").transform;
-        int[][] talk = { new[] { 0, 2, 5, 13 }, new[] { 0, 1, 6, 13 }, new[] { 0, 11, 13 }, new[] { 0, 7, 4, 13 }, new[] { 0, 12, 3, 13 }, new[] { 0, 4, 2, 3 } };
         UnityEngine.Random.State was = UnityEngine.Random.state;
         UnityEngine.Random.InitState(11);
 
@@ -197,34 +196,8 @@ public static partial class NamcheSetup
             }
         }
 
-        // outside: around the start, the shops, the tea houses and the monastery
-        NamcheGame game = UnityEngine.Object.FindAnyObjectByType<NamcheGame>();
-        Func<string, Vector3> place = s => { NamcheGame.Place p = game == null ? null : game.places.FirstOrDefault(q => q.name == s); return p == null ? start : p.at; };
-        List<KeyValuePair<Vector3, int>> want = new List<KeyValuePair<Vector3, int>>();
-        Action<Vector3, float, int[]> group = (c, r, who) => { for (int i = 0; i < who.Length; i++) { float a = (i + 0.4f) * Mathf.PI * 2f / who.Length; want.Add(new KeyValuePair<Vector3, int>(c + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * r * (0.75f + 0.5f * (i % 2)), who[i])); } };
-        group(start, 9f, new[] { 0, 4, 3, 1, 5 });
-        group(start, 24f, new[] { 4, 5, 0, 3, 1 });
-        group(place("Cloth shop"), 6f, new[] { 3, 5, 4 });
-        group(place("Weapon shop"), 6f, new[] { 1, 0 });
-        group(place("Monastery"), 8f, new[] { 2, 2, 1, 2, 2 });
-        List<Vector3> taken = new List<Vector3>();
-        for (int i = 0; i < want.Count; i++)
-        {
-            Vector3 at = OpenSpot(want[i].Key, 0.4f, -9999f, 0.93f, 14f);
-            if (at == want[i].Key || taken.Any(t => (t - at).sqrMagnitude < 2.2f) || (at - start).sqrMagnitude < 4f || (at - want[i].Key).magnitude > 25f) continue;
-            taken.Add(at);
-            int k = want[i].Value;
-            NamcheVillager v = Put(kinds[k], at, UnityEngine.Random.Range(0f, 360f), talk[k], all);
-            if (k == 1 || k == 2 && i % 2 == 0) continue;                                                // long robes mostly stand
-            for (int tries = 0; tries < 10 && !v.walks; tries++)
-            {
-                Vector3 to = OnLand(at + Quaternion.Euler(0, UnityEngine.Random.Range(0f, 360f), 0) * Vector3.forward * UnityEngine.Random.Range(6f, 13f));
-                if (Mathf.Abs(to.y - at.y) > 2.4f || !ClearWay(at, to)) continue;
-                v.walks = true;
-                v.pathTo = to;
-                v.pace = k == 4 ? 0.8f : k == 2 || k == 3 ? 0.65f : 1f;
-            }
-        }
+        // outside: people with names, characters and a day of their own (NamcheNavBuild.cs)
+        Townsfolk(kinds, start, all);
         UnityEngine.Random.state = was;
         if (keepers < 3) Warn("only " + keepers + " shopkeepers were placed");
     }

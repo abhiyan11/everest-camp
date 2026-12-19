@@ -10,6 +10,7 @@ public class NamcheGame : MonoBehaviour
 
     [System.Serializable] public class Place { public string name; public Vector3 at; public float heading; }
 
+    public static NamcheGame Main;
     public NamchePlayer player;
     public NamcheHud hud;
     public NamcheMenu menu;
@@ -43,6 +44,8 @@ public class NamcheGame : MonoBehaviour
     int oCascade, oMap;
     readonly List<ScriptableRendererFeature> ao = new List<ScriptableRendererFeature>();
     readonly List<bool> aoWas = new List<bool>();
+
+    void Awake() { Main = this; }
 
     void Start()
     {
@@ -101,7 +104,20 @@ public class NamcheGame : MonoBehaviour
             urp.shadowCascadeCount = s.cascades;
             ShadowMap(s.shadowMap);
             foreach (ScriptableRendererFeature f in ao) f.SetActive(s.ao);
+            // Low: cheap FSR and SMAA. Above: STP, which also steadies the shimmer of leaves and grass
+            Upscaler(urp, level != Level.Low);
         }
+        Camera cam = player != null && player.cam != null ? player.cam : Camera.main;
+        if (cam != null)
+        {
+            UniversalAdditionalCameraData cd = cam.GetUniversalAdditionalCameraData();
+            cd.antialiasing = level == Level.Low ? AntialiasingMode.SubpixelMorphologicalAntiAliasing : AntialiasingMode.TemporalAntiAliasing;
+            cd.antialiasingQuality = level == Level.Low ? AntialiasingQuality.Low : AntialiasingQuality.High;
+        }
+        Light sun = RenderSettings.sun;
+        if (sun != null) sun.GetUniversalAdditionalLightData().softShadowQuality = level == Level.Low ? SoftShadowQuality.Low : level == Level.Medium ? SoftShadowQuality.Medium : SoftShadowQuality.High;
+        foreach (Light l in FindObjectsByType<Light>(FindObjectsInactive.Include))
+            if (l.type == LightType.Spot && l.name == "Headlight") l.shadows = level >= Level.High ? LightShadows.Soft : LightShadows.None;
         QualitySettings.lodBias = s.lod;
         Texture.SetGlobalAnisotropicFilteringLimits(level == Level.Low ? 2 : 4, level < Level.High ? 4 : 8);
         foreach (Terrain t in Terrain.activeTerrains)
@@ -109,8 +125,34 @@ public class NamcheGame : MonoBehaviour
             t.heightmapPixelError = s.pixelError;
         }
         NamcheInstances inst = FindAnyObjectByType<NamcheInstances>();
-        if (inst != null) { inst.treeFar = s.treeFar * View; inst.distanceScale = s.plants * View; inst.shadowRange = Mathf.Min(s.shadow, 120f); }
+        if (inst != null) { inst.treeFar = s.treeFar * View; inst.distanceScale = s.plants * View; inst.shadowRange = Mathf.Min(s.shadow, level == Level.Ultra ? 250f : level == Level.High ? 160f : 120f); }
         slow = fast = 0f;
+    }
+
+    /// Unity 6.7 picks the upscaler from a priority list on the pipeline asset that has no public setter, so it is set here
+    /// by reflection: STP (sharp and steady, also smooths shimmering leaves) or FSR 1 (cheap, for Low).
+    public static void Upscaler(UniversalRenderPipelineAsset urp, bool stp)
+    {
+        if (urp == null) return;
+        try
+        {
+            System.Reflection.BindingFlags f = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            System.Type t = typeof(UniversalRenderPipelineAsset);
+            System.Reflection.FieldInfo list = t.GetField("m_UpscalerPriority", f), mode = t.GetField("m_ScalingMode", f);
+            System.Type entry = t.GetNestedType("UpscalerPriorityEntry", System.Reflection.BindingFlags.NonPublic);
+            if (list == null || entry == null)
+            {
+#pragma warning disable 618
+                urp.upscalingFilter = stp ? UpscalingFilterSelection.STP : UpscalingFilterSelection.FSR;     // older Unity 6
+#pragma warning restore 618
+                return;
+            }
+            System.Collections.IList l = (System.Collections.IList)list.GetValue(urp);
+            l.Clear();
+            l.Add(System.Activator.CreateInstance(entry, stp ? "unity.stp" : "amd.fsr1", stp ? "Spatial-Temporal Post-Processing" : "FidelityFX Super Resolution 1.0"));
+            if (mode != null) mode.SetValue(urp, System.Enum.ToObject(mode.FieldType, 1));       // upscaling, even at full render scale
+        }
+        catch (System.Exception e) { Debug.LogWarning("[Namche] could not choose the upscaler: " + e.Message); }
     }
 
     /// The graphics choice made in the menu.

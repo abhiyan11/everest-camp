@@ -33,7 +33,8 @@ Open `Assets/Namche/Loading.unity` and press **Play** to start with the loading 
 |---|---|---|
 | W A S D or arrows | Walk | Gas, brake and steer. Once stopped, press S again to go backwards |
 | Mouse | Look around | Look around |
-| Shift | Run (uses stamina) | |
+| Shift | Run (uses stamina) | Bike: lean back (full throttle in first gear lifts the front wheel) |
+| Ctrl | | Bike: lean forward (with a hard front brake: stoppie) |
 | Space | Jump | Handbrake, for sliding |
 | E | Get on or in when close | Slow: get out. Fast: jump out while it rolls on, which costs health |
 | F | | Headlights |
@@ -41,6 +42,8 @@ Open `Assets/Namche/Loading.unity` and press **Play** to start with the loading 
 | R | | Repair and put upright |
 | M | Big map | Big map |
 | 1 to 6 | Travel to a place | Travel with your vehicle |
+| T (hold) | Time runs 40 times faster | Time runs 40 times faster |
+| Y | Next weather | Next weather |
 | G | Change quality | Change quality |
 | H | Show or hide the keys | Show or hide the keys |
 | Esc | Pause menu | Pause menu |
@@ -54,6 +57,17 @@ A gamepad also works: left stick to move, right stick to look, triggers for gas 
 ## Speed and quality
 
 The game picks a quality level for your graphics card, then keeps adjusting the detail and sharpness to stay near your FPS limit (30, 60, 90 or 120, in **Settings**). To choose a level yourself, open **Settings** in the menu or press **G** while playing. To change the goal, set **Target Fps** on the **Game** object in the scene.
+
+## Time, weather and light
+
+- **Day and night:** one full day takes 12 real minutes; change it in **Settings > Day length** (6 to 96 minutes). The sun and moon follow Namche's real latitude in mid October. The clock and the weather show next to the altitude.
+- **Weather:** clear, cloudy, overcast, mist, rain, storms and snow follow each other every few minutes. Rain turns to snow above 4,000 m, the ground gets wet and dark with puddles on the paths, snowfall brings the snowline down the valley, and storms bring lightning and thunder. **Settings > Weather > Always clear** stops it.
+- **Light:** the sky, haze, light from the sky, reflections and camera exposure change with the hour and the weather. Windows glow after dark; turn on your headlight with F.
+- To tune: select **Sky and time** (hour, day length, latitude, sky light brightness) or **Weather** (how long each weather lasts, snowline).
+
+## Villagers
+
+About 40 people live in and around Namche and up to 30 more at the far huts, gompas and hamlets. Each has a name, a role (farmer, porter, monk, elder, child, guide, shepherd...), a character and a voice of their own. They follow a day: prayers around the stupa or the monastery at dawn, fields and loads by day, meeting friends on the square in the evening, home at night and when it rains. Walk up and press E to talk: what they say depends on the hour, the weather, what they are doing and how often you came by. They greet you in passing, chat with each other, and jump aside from a fast bike. Their lines are in `Assets/Namche/Lines.json`; add your own there.
 
 ## Where things are
 
@@ -79,11 +93,13 @@ Units are metres. X is east, Z is north, and Y is real altitude minus 3000 m.
 - Bikes: suspension, tyre grip, leaning, a foot down when stopped, jumps and crashes that throw the rider
 - 4x4 and pickup: four-wheel drive, suspension, body roll, opening door, lights, horn and damage
 - Crates, barrels and ramps at the Flower meadow
+- Out in the valleys: 11 hamlets with fields, 40 herders' huts (kharkas) with pens and yak-hair tents, 7 small gompas, 12 ruin sites (houses, a gompa, a watchtower, chortens), kani gates, mani stones, cairns, porters' rest stops and water mills, all marked on the big map
 - Cloud shadows, birds, wind in leaves and flags, and clear water with foam at the shore
 
 ## Change the feel
 
 - **Vehicles:** select **Crossfire bike**, **VR trail bike**, **Hill 4x4** or **Hill pickup** and change Power, Max Pull, Brake Force, Grip or Corner.
+- **Bikes** now lean into turns and steer from the lean, with tyres that slide progressively, grip that depends on the ground (rock and paths grip best, then grass, forest, scree, and snow least, all less when wet), five gears and engine braking. On the bike, **Corner** is the sideways pull at full lean (9.8 = 45 degrees), **Max Pull** is the pull in first gear and **Brake Force** is the front brake; the back brake gets 45% of it. Finer settings (lean rates, tyre curves, landing hardness) are on the bike under Handling, Tyres, Engine and Air.
 - **Names of the vehicles:** edit `NameCar`, `NamePickup`, `NameBike` and `NameBike2` at the top of `Assets/Namche/Editor/NamchePremium.cs`, then build the map again.
 - **Climber:** select **Player** and change Walk Speed, Run Speed or Jump Height.
 - Building the map again resets these, so write down values you like.

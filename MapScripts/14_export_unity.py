@@ -5,8 +5,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import *
 from mathutils import Euler
 PART, W = sys.argv[-2], sys.argv[-1]
-TOP = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-OUT = f'{TOP}/NamcheUnity/Namche'
+# NAMCHE_TOP: folder that holds NamcheMap/UE5 (default: three levels above this script, i.e. TOP/NamcheMap/scripts)
+# NAMCHE_OUT: write the Unity package here instead of TOP/NamcheUnity/Namche (use a staging folder, then 25_merge_check.py)
+TOP = os.environ.get('NAMCHE_TOP') or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+OUT = os.environ.get('NAMCHE_OUT') or f'{TOP}/NamcheUnity/Namche'
 UE = json.load(open(f'{TOP}/NamcheMap/UE5/manifest.json'))
 Z0, ZLOW, ZR = 3000., 2560., 4096.
 TILES, HR, AR = 4, 2049, 1024
@@ -62,19 +64,26 @@ if PART in ('data', 'all'):
             T.tofile(f'{OUT}/Data~/trees_{tx}_{tz}.bytes')
             tiles.append(dict(x=tx, z=tz, layers=[UE['layers'][k] for k in use], trees=len(T)))
         log('terrain column', tx)
-    vil, counts = [], {}
+    # rows that 07_scatter.py placed before its landmark section come first, so the original village.csv order holds
+    BASE = json.load(open(f'{W}/w/place_base.json')) if os.path.exists(f'{W}/w/place_base.json') else {}
+    vil, extra, counts = [], [], {}
     for nm in P.files:
         p = P[nm]
         if nm in TREES:
             continue
         a = np.column_stack([p[:, 0], p[:, 2] - Z0, p[:, 1], uquat(p[:, 3:6]), p[:, 6]]).astype('<f4')
         if UE['meshes'][nm]['kind'] == 'village':
-            vil += [nm + ',' + ','.join('%.5f' % v for v in r) for r in a]
+            r = [nm + ',' + ','.join('%.5f' % v for v in q) for q in a]
+            k = BASE.get(nm, 0) if BASE else len(r)
+            vil += r[:k]
+            extra += r[k:]
         else:
             a[rng.permutation(len(a))].tofile(f'{OUT}/Instances/{nm}.bytes')
             counts[nm] = len(a)
+    base = len(vil)
+    vil += extra
     open(f'{OUT}/Data~/village.csv', 'w', newline='\n').write('\n'.join(vil) + '\n')
-    json.dump(dict(tiles=tiles, counts=counts, village=len(vil)), open(f'{W}/w/unity_data.json', 'w'))
+    json.dump(dict(tiles=tiles, counts=counts, village=len(vil), villageBase=base), open(f'{W}/w/unity_data.json', 'w'))
     log('objects: trees', sum(t['trees'] for t in tiles), 'instances', sum(counts.values()), 'village', len(vil))
 
 if PART in ('tex', 'all'):
@@ -120,7 +129,8 @@ if PART in ('mesh', 'all'):
         return dict(name=obs[0].name.split('_LOD')[0], kind=kind, lods=len(obs), tris=[sum(len(p.vertices) - 2 for p in o.data.polygons) for o in obs],
                     min=[float(lo[i]) for i in (0, 2, 1)], max=[float(hi[i]) for i in (0, 2, 1)], position=[float(i) for i in pos])
     models = []
-    for lib in ('lib_nature', 'lib_village', 'lib_water'):
+    LIBS = ['lib_nature', 'lib_village', 'lib_water'] + (['lib_landmarks'] if os.path.exists(f'{W}/w/lib_landmarks.blend') else [])
+    for lib in LIBS:
         bpy.ops.wm.read_factory_settings(use_empty=True)
         sc = bpy.context.scene
         with bpy.data.libraries.load(f'{W}/w/{lib}.blend') as (a, b):
@@ -146,7 +156,7 @@ if PART in ('mesh', 'all'):
             else:
                 obs, pos = sorted([o for o in b.objects if o.name.split('_LOD')[0] == nm], key=lambda o: o.name), (0, 0, 0)
             export(obs, f'{OUT}/Models/{nm}.fbx')
-            models.append(info(obs, {'lib_nature': 'tree' if nm in TREES else 'nature', 'lib_village': 'village', 'lib_water': 'water'}[lib], pos))
+            models.append(info(obs, {'lib_nature': 'tree' if nm in TREES else 'nature', 'lib_village': 'village', 'lib_landmarks': 'village', 'lib_water': 'water'}[lib], pos))
         log(lib, len(names))
     D = json.load(open(f'{W}/w/unity_data.json'))
     mats = []
@@ -155,6 +165,6 @@ if PART in ('mesh', 'all'):
         mats.append(dict(name=k, type=m['type'], color=c, smoothness=1 - m.get('roughness', 0.), metallic=m.get('metallic', 0.), albedo=m.get('D') or '', normal=m.get('N') or '', mask=(m['ORM'][:-3] + 'Mask') if m.get('ORM') else ''))
     TILE = dict(snow=7, rock=8, scree=4.5, grass=3.2, drygrass=3.2, forest=3.4, autumn=3, riverbed=3.6, path=3)
     # Unity's built-in JSON reader needs plain lists, no dictionaries
-    json.dump(dict(tileCount=TILES, tileSize=SIZE, mapHalf=H, heightRes=HR, alphaRes=AR, heightMin=ZLOW - Z0, heightRange=ZR, tiles=D['tiles'], villageCount=D['village'],
+    json.dump(dict(tileCount=TILES, tileSize=SIZE, mapHalf=H, heightRes=HR, alphaRes=AR, heightMin=ZLOW - Z0, heightRange=ZR, tiles=D['tiles'], villageCount=D['village'], villageBase=D.get('villageBase', D['village']),
                    layers=[dict(name=l, size=TILE[l]) for l in UE['layers']], treeNames=TREES, models=models, materials=mats), open(f'{OUT}/Data~/manifest.json', 'w'), indent=1)
     log('models', len(models), '%d MB' % (sum(os.path.getsize(f) for f in glob.glob(f'{OUT}/Models/*')) / 1e6))

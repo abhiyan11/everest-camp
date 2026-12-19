@@ -12,7 +12,7 @@ public class NamcheHouse : MonoBehaviour
     [Range(0f, 1f)] public float daylight = 0.42f;           // how much of the sky's light comes in through the windows
 
     static NamchePlayer player;
-    float angle, want, check, spin, turn;
+    float angle, want, check, spin, turn, shade;
     float[] bright;
     bool inside, lit;
     public bool IsOpen { get { return want > 0f; } }
@@ -47,6 +47,7 @@ public class NamcheHouse : MonoBehaviour
             if (angle == 0f) NamcheSounds.Play("Knock", leaf.position, 0.5f, 0.7f);
         }
         if (!room.activeSelf) return;
+        if (Time.time > shade) Shade();                       // the light through the windows follows the hour
         for (int i = 0; i < fires.Length; i++) fires[i].intensity = bright[i] * (0.72f + 0.56f * Mathf.PerlinNoise(Time.time * 5.5f, i * 7.3f));
         if (drum != null && spin > 1f)
         {
@@ -59,10 +60,19 @@ public class NamcheHouse : MonoBehaviour
     void Show(bool on)
     {
         room.SetActive(on);
-        if (!on || lit) return;
-        lit = true;
-        bright = new float[fires.Length];
-        for (int i = 0; i < fires.Length; i++) bright[i] = fires[i].intensity;
+        if (!on) return;
+        if (!lit)
+        {
+            lit = true;
+            bright = new float[fires.Length];
+            for (int i = 0; i < fires.Length; i++) bright[i] = fires[i].intensity;
+        }
+        Shade();
+    }
+
+    void Shade()
+    {
+        shade = Time.time + 3f;
         // indoors only part of the sky's light arrives
         SphericalHarmonicsL2 sh = RenderSettings.ambientProbe * daylight;
         MaterialPropertyBlock b = new MaterialPropertyBlock();

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -25,7 +26,7 @@ public static partial class NamcheSetup
     [Serializable]
     class Manifest
     {
-        public int tileCount, heightRes, alphaRes, villageCount;
+        public int tileCount, heightRes, alphaRes, villageCount, villageBase;   // villageBase: rows after this are landmarks outside the village
         public float tileSize, mapHalf, heightMin, heightRange;
         public Tile[] tiles; public Layer[] layers; public string[] treeNames; public Model[] models; public Mat[] materials;
     }
@@ -91,7 +92,7 @@ public static partial class NamcheSetup
             Village(prefabs);
             Water(mats);
             Instances(prefabs, density);
-            SunAndCamera();
+            SunAndCamera(mats);
             Playable();
             Rooms(mats);
             Villagers(mats);
@@ -554,9 +555,9 @@ t.drawTreesAndFoliage = false;                      // "Rocks and plants" draws 
     static void Village(Dictionary<string, GameObject> prefabs)
     {
         string[] lines = File.ReadAllLines(Data("village.csv"));
-        GameObject parent = new GameObject("Village");
-        Dictionary<string, Transform> groups = new Dictionary<string, Transform>();
-        int done = 0;
+        GameObject parent = new GameObject("Village"), far = null;
+        Dictionary<string, Transform> groups = new Dictionary<string, Transform>(), farGroups = new Dictionary<string, Transform>();
+        int done = 0, row = 0;
         for (int i = 0; i < lines.Length; i++)
         {
             if (lines[i].Length == 0) continue;
@@ -566,12 +567,16 @@ t.drawTreesAndFoliage = false;                      // "Rocks and plants" draws 
             for (int k = 0; k < 8; k++) v[k] = float.Parse(c[k + 1], CultureInfo.InvariantCulture);
             GameObject src;
             if (!prefabs.TryGetValue(c[0], out src)) { Warn("village piece missing: " + c[0]); continue; }
+            // hamlets, huts, gompas and ruins out in the valleys go under Landmarks, so rooms and house details stay in the village
+            bool landmark = man.villageBase > 0 && row++ >= man.villageBase;
+            if (landmark && far == null) far = new GameObject("Landmarks");
+            Dictionary<string, Transform> gs = landmark ? farGroups : groups;
             Transform g;
-            if (!groups.TryGetValue(c[0], out g))
+            if (!gs.TryGetValue(c[0], out g))
             {
                 g = new GameObject(c[0].Substring(3)).transform;
-                g.SetParent(parent.transform, false);
-                groups[c[0]] = g;
+                g.SetParent((landmark ? far : parent).transform, false);
+                gs[c[0]] = g;
             }
             GameObject o = (GameObject)PrefabUtility.InstantiatePrefab(src);
             o.transform.SetParent(g, false);
@@ -680,9 +685,9 @@ t.drawTreesAndFoliage = false;                      // "Rocks and plants" draws 
     }
 
     // ------------------------------------------------------------------ light and camera
-    static void SunAndCamera()
+    static void SunAndCamera(Dictionary<string, Material> mats)
     {
-        Material sky = new Material(Shader.Find("Skybox/Panoramic"));
+        Material sky = new Material(Shader.Find("Namche/Sky"));      // photographed sky by day, coloured air, stars and clouds through the day
         sky.SetTexture("_MainTex", Tex("Sky"));
         sky.SetFloat("_Rotation", 256.2f);                      // puts the sun of the photo where the light comes from
         sky.SetFloat("_Exposure", 1.15f);
@@ -698,7 +703,7 @@ t.drawTreesAndFoliage = false;                      // "Rocks and plants" draws 
         l.shadows = LightShadows.Soft;
         s.transform.rotation = Quaternion.Euler(38f, 48f, 0f);
         RenderSettings.sun = l;
-        RenderSettings.fog = true;
+        RenderSettings.fog = false;                                  // the full-screen air pass (NamcheAtmosphere) draws the haze
         RenderSettings.fogMode = FogMode.ExponentialSquared;
         RenderSettings.fogDensity = 0.00009f;
         RenderSettings.fogColor = new Color(0.66f, 0.73f, 0.82f);
@@ -746,6 +751,46 @@ t.drawTreesAndFoliage = false;                      // "Rocks and plants" draws 
         cam.fieldOfView = 45f;
         c.transform.position = new Vector3(-600f, 555f, -165f);
         c.transform.rotation = Quaternion.Euler(-3f, 101f, 0f);
+
+        // the clock: sun, moon, sky colours, haze and exposure for every hour
+        GameObject clock = new GameObject("Sky and time");
+        NamcheSky ns = clock.AddComponent<NamcheSky>();
+        ns.sun = l;
+        ns.sky = sky;
+        ns.look = vol;
+        List<Material> glow = new List<Material>();
+        foreach (string n in new[] { "M_Glass" })
+        {
+            Material g;
+            if (mats.TryGetValue(n, out g) && g != null) glow.Add(g);
+        }
+        ns.glowAtNight = glow.ToArray();
+        // warm light spilling from the doors of the lodges and houses near the square after dark
+        List<Light> lamps = new List<Light>();
+        GameObject village = GameObject.Find("Village");
+        if (village != null)
+        {
+            Vector3 square = new Vector3(-196f, 467f, -190f);
+            List<Transform> fronts = new List<Transform>();
+            foreach (Transform grp in village.transform)
+                if (grp.name.StartsWith("House_") || grp.name == "Lodge") foreach (Transform h in grp) fronts.Add(h);
+            foreach (Transform h in fronts.OrderBy(h => (h.position - square).sqrMagnitude).Take(18))
+            {
+                GameObject lg = new GameObject("Porch lamp");
+                lg.transform.SetParent(clock.transform, false);
+                lg.transform.position = Porch(h) + Vector3.up * 2.3f - h.right * 0.6f;
+                Light pl = lg.AddComponent<Light>();
+                pl.type = LightType.Point;
+                pl.range = 9f;
+                pl.intensity = 6f;
+                pl.color = new Color(1f, 0.66f, 0.36f);
+                pl.shadows = LightShadows.None;
+                pl.enabled = false;
+                lamps.Add(pl);
+            }
+        }
+        ns.lamps = lamps.ToArray();
+        ns.Preview();
         DynamicGI.UpdateEnvironment();
     }
 }

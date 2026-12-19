@@ -338,8 +338,8 @@ public static partial class NamcheSetup
         p.cam.transform.SetPositionAndRotation(at + look * new Vector3(0.4f, 1.9f, -3.3f), Quaternion.Euler(8f, 101f, 0));
         p.cam.fieldOfView = 55f;
         UniversalAdditionalCameraData cd = p.cam.GetUniversalAdditionalCameraData();
-        cd.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
-        cd.antialiasingQuality = AntialiasingQuality.Low;
+        cd.antialiasing = AntialiasingMode.TemporalAntiAliasing;   // NamcheGame switches Low to SMAA
+        cd.antialiasingQuality = AntialiasingQuality.High;
         GameObject game = new GameObject("Game");
         NamcheGame ng = game.AddComponent<NamcheGame>();
         ng.player = p;
@@ -352,24 +352,79 @@ public static partial class NamcheSetup
         UniversalRenderPipelineAsset urp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
         if (urp != null)
         {
-            urp.supportsCameraDepthTexture = true;                // the water needs it
+            urp.supportsCameraDepthTexture = true;                // the water and the air pass need it
             urp.supportsCameraOpaqueTexture = false;              // nothing needs this copy
-            urp.upscalingFilter = UpscalingFilterSelection.FSR;   // keeps the picture sharp when the resolution drops
+            NamcheGame.Upscaler(urp, true);                       // STP: sharp and stable when the resolution drops; NamcheGame uses FSR on Low
             SerializedObject so = new SerializedObject(urp);
             SerializedProperty q = so.FindProperty("m_SoftShadowQuality");
-            if (q != null) q.intValue = 1;
+            if (q != null) q.intValue = 2;                        // medium; each level sets its own on the sun
+            SerializedProperty ls = so.FindProperty("m_AdditionalLightShadowsSupported");
+            if (ls != null) ls.boolValue = true;                  // headlights cast shadows on High and Ultra
             so.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(urp);
         }
-        foreach (string id in AssetDatabase.FindAssets("t:UniversalRendererData"))    // soft contact shadows from the depth picture alone: cheap enough for built-in graphics
-            foreach (ScriptableRendererFeature f in AssetDatabase.LoadAssetAtPath<UniversalRendererData>(AssetDatabase.GUIDToAssetPath(id)).rendererFeatures)
+        Material air = Save(new Material(Shader.Find("Namche/Atmosphere")), Gen + "/Materials/M_Atmosphere.mat");
+        foreach (string id in AssetDatabase.FindAssets("t:UniversalRendererData"))
+        {
+            UniversalRendererData data = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(AssetDatabase.GUIDToAssetPath(id));
+            // ambient occlusion from the depth picture: add it when the template did not, so every level above Low has it
+            ScriptableRendererFeature ao = null;
+            foreach (ScriptableRendererFeature f in data.rendererFeatures) if (f != null && f.name.Contains("Occlusion")) ao = f;
+            if (ao == null)
             {
-                if (f == null || !f.name.Contains("Occlusion")) continue;
-                SerializedObject o = new SerializedObject(f);
-                System.Action<string, float> set = (n, v) => { SerializedProperty q = o.FindProperty("m_Settings." + n); if (q == null) return; if (q.propertyType == SerializedPropertyType.Float) q.floatValue = v; else if (q.propertyType == SerializedPropertyType.Boolean) q.boolValue = v > 0f; else q.intValue = (int)v; };
-                set("Downsample", 1); set("AfterOpaque", 1); set("Source", 0); set("NormalSamples", 0); set("Intensity", 1.1f); set("Radius", 0.55f); set("Samples", 2); set("BlurQuality", 2); set("Falloff", 70f);
-                o.ApplyModifiedPropertiesWithoutUndo();
-                EditorUtility.SetDirty(f);
+                System.Type t = typeof(UniversalRendererData).Assembly.GetType("UnityEngine.Rendering.Universal.ScreenSpaceAmbientOcclusion");
+                if (t != null) { ao = (ScriptableRendererFeature)ScriptableObject.CreateInstance(t); ao.name = "ScreenSpaceAmbientOcclusion"; AddFeature(data, ao); }
+                else Warn("could not add ambient occlusion: this URP version has no ScreenSpaceAmbientOcclusion");
             }
+            if (ao != null)
+            {
+                SerializedObject o = new SerializedObject(ao);
+                System.Action<string, float> set = (n, v) => { SerializedProperty q = o.FindProperty("m_Settings." + n); if (q == null) return; if (q.propertyType == SerializedPropertyType.Float) q.floatValue = v; else if (q.propertyType == SerializedPropertyType.Boolean) q.boolValue = v > 0f; else q.intValue = (int)v; };
+                set("Downsample", 0); set("AfterOpaque", 0); set("Source", 0); set("NormalSamples", 0); set("Intensity", 0.9f); set("DirectLightingStrength", 0.15f); set("Radius", 0.6f); set("Samples", 1); set("BlurQuality", 1); set("Falloff", 90f);
+                o.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(ao);
+            }
+            // the air: haze, blue distance and sun glow over everything solid, before water and glass
+            for (int i = data.rendererFeatures.Count - 1; i >= 0; i--)
+                if (data.rendererFeatures[i] != null && data.rendererFeatures[i].name == "Namche Air") RemoveFeature(data, i);
+            FullScreenPassRendererFeature fs = ScriptableObject.CreateInstance<FullScreenPassRendererFeature>();
+            fs.name = "Namche Air";
+            fs.passMaterial = air;
+            fs.injectionPoint = FullScreenPassRendererFeature.InjectionPoint.BeforeRenderingTransparents;
+            fs.requirements = ScriptableRenderPassInput.Depth;
+            fs.fetchColorBuffer = true;
+            AddFeature(data, fs);
+        }
+    }
+
+    /// Adds a feature the way URP's own inspector does, so it survives saving and reloading.
+    static void AddFeature(ScriptableRendererData data, ScriptableRendererFeature f)
+    {
+        AssetDatabase.AddObjectToAsset(f, data);
+        long local;
+        string guid;
+        AssetDatabase.TryGetGUIDAndLocalFileIdentifier(f, out guid, out local);
+        SerializedObject so = new SerializedObject(data);
+        SerializedProperty list = so.FindProperty("m_RendererFeatures"), map = so.FindProperty("m_RendererFeatureMap");
+        list.arraySize++;
+        list.GetArrayElementAtIndex(list.arraySize - 1).objectReferenceValue = f;
+        map.arraySize++;
+        map.GetArrayElementAtIndex(map.arraySize - 1).longValue = local;
+        so.ApplyModifiedPropertiesWithoutUndo();
+        data.SetDirty();
+        EditorUtility.SetDirty(data);
+        AssetDatabase.SaveAssets();
+    }
+
+    static void RemoveFeature(ScriptableRendererData data, int i)
+    {
+        ScriptableRendererFeature f = data.rendererFeatures[i];
+        SerializedObject so = new SerializedObject(data);
+        so.FindProperty("m_RendererFeatures").DeleteArrayElementAtIndex(i);
+        so.FindProperty("m_RendererFeatureMap").DeleteArrayElementAtIndex(i);
+        so.ApplyModifiedPropertiesWithoutUndo();
+        if (f != null) Object.DestroyImmediate(f, true);
+        data.SetDirty();
+        EditorUtility.SetDirty(data);
     }
 }

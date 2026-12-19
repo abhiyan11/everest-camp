@@ -15,6 +15,7 @@ public class NamcheNature : MonoBehaviour
     float[] seed;
     Transform dust;
     Vector3 home;
+    Vector2 slide;
 
     void Start()
     {
@@ -79,7 +80,12 @@ public class NamcheNature : MonoBehaviour
 
     void LateUpdate()
     {
-        if (cookie != null) cookie.lightCookieOffset = new Vector2(Mathf.Repeat(Time.time * wind.x, cookie.lightCookieSize.x), Mathf.Repeat(Time.time * wind.y, cookie.lightCookieSize.y));
+        if (cookie != null)                                                   // the weather turns the wind, so move by it instead of jumping
+        {
+            slide += wind * Time.deltaTime;
+            slide = new Vector2(Mathf.Repeat(slide.x, cookie.lightCookieSize.x), Mathf.Repeat(slide.y, cookie.lightCookieSize.y));
+            cookie.lightCookieOffset = slide;
+        }
         Camera cam = Camera.main;
         if (cam == null) return;
         Vector3 eye = cam.transform.position;

@@ -16,6 +16,20 @@ public static class NamcheInput
     public static void Swallow() { quietUntil = Time.unscaledTime + 0.2f; }
     static bool TakeUse() { bool u = ScriptUse; ScriptUse = false; return u; }
 
+    /// The bike's own controls, read apart so throttle and brake can be used together.
+    /// Keys give 0 or 1 and say so (the bike ramps them); the pad's stick and triggers are analog.
+    public struct BikeControls
+    {
+        public float steer, throttle, brake;   // steer: -1 = left, 1 = right
+        public float weight;                   // the rider's weight: 1 = back (nose up), -1 = forward (nose down)
+        public bool steerKey, throttleKey, brakeKey;
+    }
+
+    /// Softer near the middle of the stick, full at the edge.
+    static float Expo(float x) { return x * (0.45f + 0.55f * x * x); }
+    static float Trigger(float t) { return t < 0.05f ? 0f : Mathf.Clamp01((t - 0.05f) / 0.95f); }
+    static BikeControls ScriptBike() { BikeControls c = new BikeControls(); c.steer = ScriptMove.x; c.throttle = Mathf.Max(0f, ScriptMove.y); c.brake = Mathf.Max(0f, -ScriptMove.y); return c; }
+
 #if ENABLE_INPUT_SYSTEM
     static bool Down(Key k) { return !Quiet && Keyboard.current != null && Keyboard.current[k].wasPressedThisFrame; }
     static bool Held(Key k) { return Keyboard.current != null && Keyboard.current[k].isPressed; }
@@ -50,6 +64,35 @@ public static class NamcheInput
             return v;
         }
     }
+    /// Bike: A/D or the left stick (with expo) steer, W or RT is throttle, S or LT is brake, Shift/Ctrl or the stick's up-down move the rider's weight.
+    public static BikeControls Bike
+    {
+        get
+        {
+            if (MapUp) return new BikeControls();
+            if (Scripted) return ScriptBike();
+            BikeControls c = new BikeControls();
+            float kx = (Held(Key.D) || Held(Key.RightArrow) ? 1 : 0) - (Held(Key.A) || Held(Key.LeftArrow) ? 1 : 0);
+            bool gas = Held(Key.W) || Held(Key.UpArrow), stop = Held(Key.S) || Held(Key.DownArrow);
+            c.steer = kx;
+            c.steerKey = kx != 0f;
+            c.throttle = gas ? 1f : 0f;
+            c.throttleKey = gas;
+            c.brake = stop ? 1f : 0f;
+            c.brakeKey = stop;
+            c.weight = (Held(Key.LeftShift) ? 1f : 0f) - (Held(Key.LeftCtrl) ? 1f : 0f);
+            if (Pad != null)
+            {
+                Vector2 s = Pad.leftStick.ReadValue();
+                if (!c.steerKey) c.steer = Expo(Mathf.Clamp(s.x, -1f, 1f));
+                float rt = Trigger(Pad.rightTrigger.ReadValue()), lt = Trigger(Pad.leftTrigger.ReadValue());
+                if (rt > c.throttle) { c.throttle = rt; c.throttleKey = false; }
+                if (lt > c.brake) { c.brake = lt; c.brakeKey = false; }
+                if (Mathf.Abs(s.y) > Mathf.Abs(c.weight)) c.weight = -Mathf.Clamp(s.y, -1f, 1f);   // stick back = weight back
+            }
+            return c;
+        }
+    }
     public static bool Run { get { return Scripted ? ScriptRun : Held(Key.LeftShift) || (Pad != null && Pad.leftStickButton.isPressed); } }
     public static bool JumpHeld { get { return Scripted ? ScriptJump : !MapUp && !Quiet && (Held(Key.Space) || (Pad != null && Pad.buttonSouth.isPressed)); } }
     public static bool Use { get { return Scripted ? TakeUse() : !MapUp && !Quiet && (Down(Key.E) || (Pad != null && Pad.buttonNorth.wasPressedThisFrame)); } }
@@ -77,6 +120,25 @@ public static class NamcheInput
     public static Vector2 Move { get { return MapUp ? Vector2.zero : Stick; } }
     public static Vector2 Stick { get { return Scripted ? ScriptMove : new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical")); } }
     public static Vector2 Look { get { return Scripted ? ScriptLook : Cursor.lockState == CursorLockMode.Locked ? new Vector2(Input.GetAxisRaw("Mouse X"), Input.GetAxisRaw("Mouse Y")) * 2.2f : Vector2.zero; } }
+    public static BikeControls Bike
+    {
+        get
+        {
+            if (MapUp) return new BikeControls();
+            if (Scripted) return ScriptBike();
+            BikeControls c = new BikeControls();
+            float kx = (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow) ? 1 : 0) - (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow) ? 1 : 0);
+            bool gas = Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow), stop = Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow);
+            c.steer = kx != 0f ? kx : Expo(Mathf.Clamp(Input.GetAxisRaw("Horizontal"), -1f, 1f));   // a joystick on the old input manager
+            c.steerKey = kx != 0f;
+            c.throttle = gas ? 1f : 0f;
+            c.throttleKey = gas;
+            c.brake = stop ? 1f : 0f;
+            c.brakeKey = stop;
+            c.weight = (Input.GetKey(KeyCode.LeftShift) ? 1f : 0f) - (Input.GetKey(KeyCode.LeftControl) ? 1f : 0f);
+            return c;
+        }
+    }
     public static bool Run { get { return Scripted ? ScriptRun : Input.GetKey(KeyCode.LeftShift); } }
     public static bool JumpHeld { get { return Scripted ? ScriptJump : !MapUp && !Quiet && Input.GetKey(KeyCode.Space); } }
     public static bool Use { get { return Scripted ? TakeUse() : !MapUp && !Quiet && Input.GetKeyDown(KeyCode.E); } }

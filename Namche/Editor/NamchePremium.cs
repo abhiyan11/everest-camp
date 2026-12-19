@@ -287,6 +287,34 @@ public static partial class NamcheSetup
         b.SetFloat("_Cull", 0f);
         a.birdMaterial = Save(b, Gen + "/Materials/M_Bird.mat");
         a.dustMaterial = dustMade;
+
+        // weather: rain streaks and snowflakes drawn around the camera
+        GameObject wg = new GameObject("Weather");
+        NamcheWeather w = wg.AddComponent<NamcheWeather>();
+        w.nature = a;
+        w.rainMaterial = FallingMaterial("Rain", 16, 128, (x, y) => { float u = 1f - Mathf.Abs(x - 7.5f) / 8f, v = Mathf.Sin(y / 127f * Mathf.PI); return u * u * v; });
+        w.snowMaterial = FallingMaterial("Snow", 64, 64, (x, y) => { float d = Mathf.Clamp01(1f - new Vector2(x - 31.5f, y - 31.5f).magnitude / 31.5f); return d * d * (3f - 2f * d); });
+    }
+
+    static Material FallingMaterial(string n, int w, int h, System.Func<int, int, float> alpha)
+    {
+        Texture2D t = new Texture2D(w, h, TextureFormat.RGBA32, true);
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++) t.SetPixel(x, y, new Color(1, 1, 1, Mathf.Clamp01(alpha(x, y))));
+        t.wrapMode = TextureWrapMode.Clamp;
+        t.Apply();
+        Save(t, Gen + "/" + n + ".asset");
+        Material m = new Material(Shader.Find("Universal Render Pipeline/Particles/Unlit"));
+        m.SetTexture("_BaseMap", t);
+        m.SetFloat("_Surface", 1f);
+        m.SetFloat("_Blend", 0f);
+        m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+        m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+        m.SetFloat("_ZWrite", 0f);
+        m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        m.SetOverrideTag("RenderType", "Transparent");
+        m.renderQueue = (int)RenderQueue.Transparent;
+        return Save(m, Gen + "/Materials/M_" + n + ".mat");
     }
 
     static NamcheMenu.Shot View(float x, float y, float z, float heading, float pitch, float slide, float forward, float lens = 42f)

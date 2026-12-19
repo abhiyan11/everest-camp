@@ -4,7 +4,10 @@ import bpy, sys, os, json, glob, shutil, pickle, math, time, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import *
 PART, W = sys.argv[-2], sys.argv[-1]
-OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'UE5')
+# NAMCHE_TOP: folder that holds NamcheMap/ (default: two levels above this script, i.e. TOP/NamcheMap/scripts)
+# NAMCHE_UE_OUT: write the Unreal package here instead of TOP/NamcheMap/UE5
+TOP = os.environ.get('NAMCHE_TOP')
+OUT = os.environ.get('NAMCHE_UE_OUT') or (f'{TOP}/NamcheMap/UE5' if TOP else os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'UE5'))
 Z0, ZLOW, ZRANGE = 3000., 2560., 4096.
 T0 = time.time()
 go = lambda p: PART in (p, 'all')
@@ -109,7 +112,10 @@ if go('mesh'):
                                  colors_type='LINEAR', path_mode='STRIP', add_leaf_bones=False, bake_anim=False, axis_forward='-Z', axis_up='Y')
 
     man = {}
-    for lib, info in (('lib_nature', NAT), ('lib_village', VIL)):
+    LIBS = [('lib_nature', NAT), ('lib_village', VIL)]
+    if os.path.exists(f'{W}/w/lib_landmarks.json'):       # optional: built by 06b_landmarks.py
+        LIBS.append(('lib_landmarks', json.load(open(f'{W}/w/lib_landmarks.json'))))
+    for lib, info in LIBS:
         bpy.ops.wm.read_factory_settings(use_empty=True)
         sc = bpy.context.scene
         with bpy.data.libraries.load(f'{W}/w/{lib}.blend') as (a, b):

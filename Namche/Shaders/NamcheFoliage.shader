@@ -33,14 +33,16 @@ Shader "Namche/Foliage"
         float4 _NamcheTouch[16];
         float _NamchePress[16];
         float _NamcheTouches, _NamcheFar;
+        float _NamcheWindBoost, _NamcheSnow, _NamcheWet;           // from the weather: 0 is a normal breeze, dry, no fresh snow
 
         // os: the point in the plant itself; grass bends in gusts, is pushed aside by whoever walks or drives there, and shrinks away far off
         float3 Wind(float3 ws, float3 os)
         {
             float t = _Time.y;
             float wave = sin(dot(ws.xz, float2(0.11, 0.07)) - t * 1.1 + sin(dot(ws.xz, float2(-0.05, 0.09)) + t * 0.4) * 1.5);
-            float gust = wave * 0.5 + 0.5;
-            float sway = (0.35 + gust) * sin(t * 2.3 + dot(ws.xz, float2(0.9, 1.3)));
+            float storm = max(1 + _NamcheWindBoost * 0.8, 0.3);
+            float gust = (wave * 0.5 + 0.5) * storm;
+            float sway = (0.35 + gust) * sin(t * (2.3 + max(_NamcheWindBoost, 0) * 0.8) + dot(ws.xz, float2(0.9, 1.3)));
             float h = saturate(os.y);
             ws += sin(t * float3(5.1, 4.3, 4.7) + ws.zxy * 3.7) * _Flutter * (0.4 + gust);
             if (_Tree > 0.5 && _Tree < 1.5)                                            // branches swing, the trunk side stays where it is
@@ -113,6 +115,9 @@ Shader "Namche/Foliage"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _LIGHT_COOKIES
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #pragma multi_compile_fog
             struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; float3 positionWS : TEXCOORD1; half3 normalWS : TEXCOORD2; half4 ambientFog : TEXCOORD3; half3 tint : TEXCOORD4; UNITY_VERTEX_INPUT_INSTANCE_ID };
             Varyings vert(Attributes v)
@@ -150,6 +155,25 @@ Shader "Namche/Foliage"
                 half through = pow(saturate(dot(-view, l.direction) * 0.5 + 0.5), 3) * _Through;
                 half3 col = c.rgb * (l.color * l.shadowAttenuation * (lit + through * half3(1.0, 1.05, 0.5)) + i.ambientFog.rgb * lerp(1, saturate(dot(i.tint, 0.45)), step(0.5, _Tree) * 0.5)) * deep;
                 if (_Tree > 0.5 && _Tree < 1.5) col += l.color * l.shadowAttenuation * pow(saturate(dot(n, normalize(l.direction + view))), 24) * 0.05;     // needles catch the sun
+                #if defined(_ADDITIONAL_LIGHTS)
+                {                                                                       // headlights, lamps and fires light the plants too
+                    InputData inputData = (InputData)0;
+                    inputData.positionWS = i.positionWS;
+                    inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
+                    uint pixelLightCount = GetAdditionalLightsCount();
+                    LIGHT_LOOP_BEGIN(pixelLightCount)
+                        Light al = GetAdditionalLight(lightIndex, i.positionWS, half4(1, 1, 1, 1));
+                        half reach = al.distanceAttenuation * al.shadowAttenuation;
+                        half thru = pow(saturate(dot(-view, al.direction) * 0.5 + 0.5), 3) * _Through;
+                        col += c.rgb * al.color * reach * (saturate(dot(n, al.direction) * 0.75 + 0.25) + thru) * deep;
+                    LIGHT_LOOP_END
+                }
+                #endif
+                // weather: wet leaves are darker; after snowfall the tops turn white below the usual snowline
+                col *= 1 - 0.15 * _NamcheWet;
+                half fresh = saturate(_NamcheSnow);
+                half white = fresh * smoothstep(lerp(930, 160, fresh) - 60, lerp(930, 160, fresh) + 200, i.positionWS.y) * saturate(n.y * 1.4 + 0.2) * (_Tree > 0.5 ? 0.55 : 0.8);
+                col = lerp(col, (l.color * l.shadowAttenuation * 0.8 + i.ambientFog.rgb) * half3(0.82, 0.85, 0.9), white);
                 return half4(MixFog(col, i.ambientFog.w), 1);
             }
             ENDHLSL

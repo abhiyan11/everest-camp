@@ -23,6 +23,7 @@ public class NamcheBody : MonoBehaviour
     public GameObject[] iceAxe = new GameObject[0];
     public bool extra;                                   // a villager: no ragdoll
     [HideInInspector] public float sit, greet, talk, look;   // villagers: on a bench, hands together, a hand that talks, and the head turned by this many degrees
+    [HideInInspector] public float work, pray, shelter, carry, wave, startle;   // villagers: digging, praying hands, a hand over the head in rain, holding the basket straps, waving, a jump of fright
     [HideInInspector] public float aim, aimPitch, kick, slash, reload;   // weapon: 1 = at the shoulder, degrees down, recoil, the swing of the knife and the reloading from 0 to 1
     Transform gun;
     Vector3 fore;
@@ -304,10 +305,40 @@ public class NamcheBody : MonoBehaviour
                 Hand(arm + 2, new Vector3(-s * 0.15f, -0.25f, 1f).normalized, Vector3.up);
             }
         }
+        // bending: forward under a load and over the hoe, back when startled
+        float t0 = Time.time, dig = Mathf.Sin(t0 * 2.6f);
+        float bendDown = carry * 14f + work * (22f + 14f * Mathf.Max(dig, 0f)) - startle * 12f;
+        if (bendDown != 0f)
+        {
+            Vector3 side = transform.right;
+            bone[Spine].rotation = Quaternion.AngleAxis(bendDown * 0.45f, side) * bone[Spine].rotation;
+            bone[Chest].rotation = Quaternion.AngleAxis(bendDown * 0.55f, side) * bone[Chest].rotation;
+            bone[Head].rotation = Quaternion.AngleAxis(-bendDown * 0.35f, side) * bone[Head].rotation;
+        }
         bone[Chest].rotation = Quaternion.AngleAxis(look * 0.18f, up) * bone[Chest].rotation;
         bone[Neck].rotation = Quaternion.AngleAxis(look * 0.3f, up) * bone[Neck].rotation;
         bone[Head].rotation = Quaternion.AngleAxis(look * 0.45f, up) * Quaternion.AngleAxis(13f * Smooth(greet) + 2.5f * talk * Mathf.Sin(Time.time * 5.1f), transform.right) * bone[Head].rotation;
-        Vector3 sh = transform.InverseTransformPoint(bone[Chest].position);
+        Vector3 sh = transform.InverseTransformPoint(bone[Chest].position), hd = transform.InverseTransformPoint(bone[Head].position);
+        if (work > 0f)                                       // a short hoe: both hands together, lifted and brought down
+        {
+            float lift = dig * 0.5f + 0.5f;
+            Vector3 grip = new Vector3(0.05f, Mathf.Lerp(sh.y - 0.45f, sh.y + 0.25f, lift), sh.z + Mathf.Lerp(0.55f, 0.25f, lift));
+            Move(ArmR, grip, new Vector3(1f, -0.6f, -0.3f), new Vector3(0f, -0.3f, 1f).normalized, new Vector3(1f, 0f, 0f), Smooth(work));
+            Move(ArmL, grip + new Vector3(-0.08f, 0.14f, -0.06f), new Vector3(-1f, -0.6f, -0.3f), new Vector3(0f, -0.3f, 1f).normalized, new Vector3(-1f, 0f, 0f), Smooth(work));
+        }
+        if (carry > 0f && greet <= 0f)                       // hands on the straps of the basket
+            for (int i = 0; i < 2; i++) { float s = i == 0 ? -1f : 1f; Move(i == 0 ? ArmL : ArmR, new Vector3(s * 0.13f, sh.y + 0.10f, sh.z + 0.10f), new Vector3(s, -1f, -0.4f), new Vector3(0f, 1f, 0.2f).normalized, new Vector3(s, 0f, 0f), Smooth(carry) * 0.9f); }
+        if (pray > 0f && greet <= 0f && talk <= 0f)          // walking round the stupa with the hands together, lips moving
+            for (int i = 0; i < 2; i++) { float s = i == 0 ? -1f : 1f; Move(i == 0 ? ArmL : ArmR, new Vector3(s * 0.035f, sh.y + 0.02f, sh.z + 0.25f), new Vector3(s, -0.7f, 0f), new Vector3(0f, 1f, 0.12f).normalized, new Vector3(s, 0f, 0f), Smooth(pray) * 0.85f); }
+        if (shelter > 0f && work <= 0f)                      // a hand held over the head against the rain
+        {
+            Move(ArmL, new Vector3(-0.04f, hd.y + 0.16f, hd.z + 0.05f), new Vector3(-1f, 0.2f, -0.3f), new Vector3(0.6f, 0f, 1f).normalized, new Vector3(0f, 1f, 0f), Smooth(shelter));
+            bone[Head].rotation = Quaternion.AngleAxis(9f * shelter, transform.right) * bone[Head].rotation;
+        }
+        if (wave > 0f && greet <= 0f)                        // a wave from a distance
+            Move(ArmR, new Vector3(0.32f, hd.y + 0.22f, sh.z + 0.12f + 0.07f * Mathf.Sin(t0 * 9f)), new Vector3(1f, -0.4f, -0.3f), new Vector3(0.1f * Mathf.Sin(t0 * 9f), 1f, 0.3f).normalized, new Vector3(0f, 0f, 1f), Smooth(wave));
+        if (startle > 0f)                                    // arms thrown up and out
+            for (int i = 0; i < 2; i++) { float s = i == 0 ? -1f : 1f; Move(i == 0 ? ArmL : ArmR, new Vector3(s * 0.45f, sh.y + 0.15f, sh.z + 0.2f), new Vector3(s, -1f, -0.5f), new Vector3(s * 0.3f, 1f, 0.4f).normalized, new Vector3(0f, 0f, 1f), Smooth(startle)); }
         if (greet > 0f)                                      // namaste: the palms meet in front of the chest
             for (int i = 0; i < 2; i++) { float s = i == 0 ? -1f : 1f; Move(i == 0 ? ArmL : ArmR, new Vector3(s * 0.035f, sh.y + 0.06f, sh.z + 0.29f), new Vector3(s, -0.7f, 0f), new Vector3(0f, 1f, 0.12f).normalized, new Vector3(s, 0f, 0f), Smooth(greet)); }
         else if (talk > 0f)

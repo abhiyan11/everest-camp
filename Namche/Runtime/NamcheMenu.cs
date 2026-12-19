@@ -232,6 +232,8 @@ public class NamcheMenu : MonoBehaviour
             Option("FULL SCREEN", () => NamcheSettings.Full ? "On" : "Off", d => FullScreen(!NamcheSettings.Full));
             Option("MAIN VOLUME", () => Mathf.RoundToInt(NamcheSettings.Master * 100) + " %", d => { NamcheSettings.Master = Mathf.Clamp01(Mathf.Round(NamcheSettings.Master * 10 + d) / 10); AudioListener.volume = NamcheSettings.Master; });
             Option("MUSIC", () => Mathf.RoundToInt(NamcheSettings.Music * 100) + " %", d => NamcheSettings.Music = Mathf.Clamp01(Mathf.Round(NamcheSettings.Music * 10 + d) / 10));
+            Option("DAY LENGTH", () => Mathf.RoundToInt(NamcheSettings.DayMinutes) + " MIN", d => { float[] k = { 6f, 12f, 24f, 48f, 96f }; int i = Mathf.Max(0, System.Array.IndexOf(k, NamcheSettings.DayMinutes)); NamcheSettings.DayMinutes = k[(i + d + k.Length) % k.Length]; if (NamcheSky.Main != null) NamcheSky.Main.dayMinutes = NamcheSettings.DayMinutes; });
+            Option("WEATHER", () => NamcheSettings.Weather ? "Changes" : "Always clear", d => NamcheSettings.Weather = !NamcheSettings.Weather);
             Option("MOUSE SPEED", () => NamcheSettings.Mouse.ToString("F1", System.Globalization.CultureInfo.InvariantCulture), d => NamcheSettings.Mouse = Mathf.Clamp(Mathf.Round(NamcheSettings.Mouse * 10 + d) / 10, 0.2f, 3f));
             Row("BACK", new Rect(112, 250 + items.Count * 78, 900, 68), Home);
         }

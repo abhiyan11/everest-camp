@@ -401,6 +401,11 @@ public class NamchePlayer : MonoBehaviour
         b.Leave();
     }
 
+    // riding camera: a focus carried along with the ride and pulled onto it by a critically damped spring, and its roll
+    NamcheRide camRide;
+    Vector3 camFocus, camVel, camSpring;
+    float camYawVel, camPitchVel, camRoll, camRollVel;
+
     void LateUpdate()
     {
         if (cam == null || Time.timeScale == 0f || NamcheLoading.Active) return;
@@ -413,16 +418,32 @@ public class NamchePlayer : MonoBehaviour
         float want, fov = 55f;
         if (riding != null)
         {
-            focus = riding.transform.position + Vector3.up * riding.camHeight;
-            want = riding.camDistance + riding.Speed * 0.05f;
-            fov += riding.Speed * 0.55f;
+            Rigidbody moving = riding.GetComponent<Rigidbody>();
+            Vector3 v = moving != null && !moving.isKinematic ? moving.linearVelocity : Vector3.zero, flat = new Vector3(v.x, 0f, v.z);
+            Vector3 ahead = Vector3.ProjectOnPlane(riding.transform.forward, Vector3.up);
+            float speed = riding.Speed;
+            // aim a little ahead along the way it is going. The focus moves with the low-passed velocity and a spring pulls
+            // it onto the aim, so suspension bob and bumps are filtered out without the camera lagging behind at speed
+            Vector3 aim = riding.transform.position + Vector3.up * riding.camHeight + Vector3.ClampMagnitude(flat * 0.06f, 2f);
+            if (camRide != riding) { camRide = riding; camFocus = aim; camVel = v; camSpring = Vector3.zero; camYawVel = camPitchVel = 0f; }
+            camVel = Vector3.Lerp(camVel, v, 1f - Mathf.Exp(-6f * dt));
+            camFocus += camVel * dt;
+            camFocus = Vector3.SmoothDamp(camFocus, aim, ref camSpring, 0.12f, Mathf.Infinity, dt);
+            focus = camFocus;
+            want = riding.camDistance + speed * 0.05f;
+            fov += speed * 0.55f;
             if (getting || leaving) focus += riding.transform.right * (0.4f * riding.exitSide * (1f - body.mount));
-            if (lookIdle > 0.8f && riding.Speed > 2f)                                // swing back behind the bike
+            if (lookIdle > 0.15f && speed > 2f)                                      // swing back behind; looking around pauses this only while the look input moves
             {
-                yaw = Mathf.LerpAngle(yaw, riding.transform.eulerAngles.y, 1f - Mathf.Exp(-3f * dt));
-                float hill = Mathf.DeltaAngle(0f, riding.transform.eulerAngles.x);
-                pitch = Mathf.Lerp(pitch, Mathf.Clamp(11f + hill * 0.6f, -12f, 40f), 1f - Mathf.Exp(-2f * dt));
+                float heading = Mathf.Atan2(ahead.x, ahead.z) * Mathf.Rad2Deg;
+                if (flat.magnitude > 3f && Vector3.Dot(flat, ahead) > 0f) heading = Mathf.LerpAngle(heading, Mathf.Atan2(flat.x, flat.z) * Mathf.Rad2Deg, 0.8f);   // in a slide, look where it is going
+                yaw = Mathf.SmoothDampAngle(yaw, heading, ref camYawVel, 0.35f, Mathf.Infinity, dt);
+                float hill = Mathf.Asin(Mathf.Clamp(-riding.transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg;
+                pitch = Mathf.SmoothDamp(pitch, Mathf.Clamp(11f + hill * 0.6f, -12f, 40f), ref camPitchVel, 0.5f, Mathf.Infinity, dt);
             }
+            else camYawVel = camPitchVel = 0f;
+            NamcheBike ridden = riding as NamcheBike;
+            camRoll = Mathf.SmoothDamp(camRoll, ridden != null && !ridden.Fallen ? ridden.LeanAngle * 0.3f : 0f, ref camRollVel, 0.15f, Mathf.Infinity, dt);   // leans with the bike, a third as much
         }
         else if (down)
         {
@@ -437,7 +458,8 @@ public class NamchePlayer : MonoBehaviour
             fov = Mathf.Lerp(55f, NamcheArms.Scope ? 20f : 42f, NamcheArms.Zoom);
         }
         cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, fov, 1f - Mathf.Exp(-4f * dt));
-        Quaternion q = Quaternion.Euler(pitch, yaw, 0);
+        if (riding == null) { camRide = null; camRoll = Mathf.SmoothDamp(camRoll, 0f, ref camRollVel, 0.15f, Mathf.Infinity, dt); }
+        Quaternion q = Quaternion.Euler(pitch, yaw, camRoll);                       // the roll leaves q * Vector3.back unchanged
         RaycastHit h;
         float room = want;
         if (Physics.SphereCast(focus, 0.22f, q * Vector3.back, out h, want, SolidMask, QueryTriggerInteraction.Ignore) && h.rigidbody == null) room = Mathf.Max(h.distance - 0.05f, 0.5f);

@@ -159,6 +159,17 @@ public class NamcheHud : MonoBehaviour
                 marks.Add(a);
                 bigMarks.Add(b);
             }
+        // gompas, ruins, herders' huts and hamlets out in the valleys: small marks on the big map only
+        NamcheTown town = NamcheTown.Main;
+        if (town != null)
+            foreach (NamcheTown.Spot sp in town.spots)
+            {
+                Color c = sp.kind == "gompa" ? new Color(0.95f, 0.45f, 0.30f) : sp.kind == "ruin" ? new Color(0.70f, 0.66f, 0.60f) : sp.kind == "kharka" ? new Color(0.55f, 0.85f, 0.45f) : sp.kind == "hamlet" ? new Color(0.95f, 0.85f, 0.55f) : Color.clear;
+                if (c.a == 0f) continue;
+                Marker b = Mark(big, c, 9, NamcheUI.Disc, null);
+                b.at = sp.at;
+                bigMarks.Add(b);
+            }
         arrow.transform.SetAsLastSibling();
         bigArrow.transform.SetAsLastSibling();
     }
@@ -275,7 +286,7 @@ public class NamcheHud : MonoBehaviour
 
     void Words(Vector3 here, bool ride)
     {
-        Put(altitude, NamcheGame.Height(here));
+        Put(altitude, NamcheGame.Height(here) + (NamcheSky.Main != null ? "     " + NamcheSky.Clock : "") + (NamcheWeather.Main != null ? "   " + NamcheWeather.Main.Name.ToUpperInvariant() : ""));
         if (ride)
         {
             int g = player.riding.Gear;
@@ -295,9 +306,9 @@ public class NamcheHud : MonoBehaviour
         }
         Put(fps, NamcheSettings.ShowFps && game != null ? Mathf.RoundToInt(game.fps) + " FPS   " + game.level : "");
         if (hintBox.alpha <= 0f) return;
-        Put(hint, !ride ? "W A S D   walk\nSHIFT   run\nSPACE   jump\nE   get on, open, use\nX   weapon\nM   map\n1 - 8   travel\nESC   menu"
+        Put(hint, !ride ? "W A S D   walk\nSHIFT   run\nSPACE   jump\nE   get on, open, use\nX   weapon\nM   map\n1 - 8   travel\nT   hold: time runs fast\nY   next weather\nESC   menu"
             : player.riding.isCar ? "W S   gas and brake\nA D   steer\nSPACE   handbrake\nF   lights\nB   horn\nR   repair\nE   get out"
-            : "W S   gas and brake\nA D   steer\nSPACE   slide the back wheel\nF   headlight\nR   repair\nE   get off");
+            : "W S   gas and brake\nA D   steer\nSHIFT / CTRL   lean back / forward\nSPACE   slide the back wheel\nF   headlight\nR   repair\nE   get off");
     }
 
     static void Put(Text t, string s) { if (t.text != s) t.text = s; }
