@@ -259,7 +259,7 @@ public static partial class NamcheSetup
                 m = new Material(Shader.Find("Namche/Foliage"));
                 m.enableInstancing = true;
                 m.SetTexture("_BaseMap", Tex(d.albedo));
-                m.SetColor("_BaseColor", flags ? Color.white : far ? new Color(1.1f, 1.1f, 1.1f, 1f) : ground ? new Color(0.95f, 0.95f, 0.95f, 1f) : new Color(1.25f, 1.25f, 1.25f, 1f));
+                m.SetColor("_BaseColor", flags ? Color.white : far ? new Color(0.66f, 0.74f, 0.70f, 1f) : ground ? new Color(0.95f, 0.95f, 0.95f, 1f) : new Color(0.82f, 0.92f, 0.84f, 1f));
                 m.SetFloat("_Cutoff", flags ? 0f : 0.35f);
                 m.SetFloat("_Bend", Has(d.name, "Shrub") ? 0.10f : ground ? 0.28f : 0f);
                 m.SetFloat("_Flutter", flags ? 0.035f : far ? 0f : ground ? 0.006f : 0.022f);
@@ -518,7 +518,7 @@ public static partial class NamcheSetup
             if (tb.Length != d.trees * 24) Warn("the tree file of tile " + d.x + "_" + d.z + " has the wrong length");
             float[] tf = new float[tb.Length / 4];
             Buffer.BlockCopy(tb, 0, tf, 0, tb.Length);
-            TreeInstance[] ti = new TreeInstance[Mathf.RoundToInt(tf.Length / 6 * density)];
+            TreeInstance[] ti = new TreeInstance[Mathf.RoundToInt(tf.Length / 6 * Mathf.Max(density, 0.42f))];
             for (int i = 0, o = 0; i < ti.Length; i++, o += 6)
             {
                 ti[i].prototypeIndex = (int)tf[o];
@@ -622,7 +622,7 @@ t.drawTreesAndFoliage = false;                      // "Rocks and plants" draws 
         GameObject g = new GameObject("Rocks and plants");
         g.SetActive(false);
         NamcheInstances inst = g.AddComponent<NamcheInstances>();
-        inst.density = density;
+        inst.density = Mathf.Max(density, 0.25f);
         foreach (Model d in man.models)
         {
             if (d.kind != "nature") continue;
@@ -717,8 +717,8 @@ t.drawTreesAndFoliage = false;                      // "Rocks and plants" draws 
         tone.mode.value = TonemappingMode.ACES;
         ColorAdjustments grade = look.Add<ColorAdjustments>(true);
         grade.postExposure.value = 0.32f;
-        grade.contrast.value = 16f;
-        grade.saturation.value = -2f;                                   // richer cloth, roofs and prayer flags
+        grade.contrast.value = 20f;
+        grade.saturation.value = 4f;                                   // richer cloth, roofs and prayer flags
         WhiteBalance white = look.Add<WhiteBalance>(true);
         white.temperature.value = 3f;
         SplitToning split = look.Add<SplitToning>(true);                       // cool shadows, warm light

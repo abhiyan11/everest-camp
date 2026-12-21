@@ -85,6 +85,14 @@ Shader "Namche/Ground"
                 float f = 1.0 / FarSize[k], s = 1.0 / Size[k];
                 half3 big = SAMPLE_TEXTURE2D_ARRAY_GRAD(_FarD, sampler_FarD, q * f, FarKind[k], dx * f, dy * f).rgb * 2.5;
                 half3 bn = SAMPLE_TEXTURE2D_ARRAY_GRAD(_FarN, sampler_FarN, q * f, FarKind[k], dx * f, dy * f).rgb;
+                UNITY_BRANCH if (k == 1 && away > 0.01)                                 // a second, turned and larger look at the rock breaks up its repeat on far cliffs
+                {
+                    float2x2 turn = float2x2(0.301, 0.216, -0.216, 0.301);
+                    half3 big2 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_FarD, sampler_FarD, mul(turn, q) * f, FarKind[k], mul(turn, dx) * f, mul(turn, dy) * f).rgb * 2.5;
+                    half3 bn2 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_FarN, sampler_FarN, mul(turn, q) * f, FarKind[k], mul(turn, dx) * f, mul(turn, dy) * f).rgb;
+                    big = lerp(big, big2, 0.62 * away);
+                    bn = lerp(bn, bn2, 0.55 * away);
+                }
                 g.colour = Mean[k] * big;
                 g.bump = bn.xy * 2 - 1;
                 g.height = bn.z;
@@ -181,9 +189,36 @@ Shader "Namche/Ground"
                         colour = lerp(colour, gc, drift); bump = lerp(bump, gb, drift); height = lerp(height, gh, drift);
                     }
                 }
+                // the village slopes are cut into terraces: stone risers along the contours, with ploughed, green and stubble fields between them
+                half terraced = 0;
+                {
+                    float2 vd = p.xz - float2(-196, -190);
+                    float step1 = p.y / 2.3 + rag.x * 0.22, fw = fwidth(step1);
+                    half zone = (1 - smoothstep(650, 950, length(vd))) * smoothstep(0.012, 0.03, sl) * (1 - smoothstep(0.2, 0.3, sl)) * saturate(1.5 - fw * 1.6);
+                    UNITY_BRANCH if (zone > 0.02 && (k1 == 3 || k1 == 4))
+                    {
+                        float id = floor(step1), f = step1 - id;
+                        float seg = floor((atan2(vd.y, vd.x) * max(length(vd), 60) + id * 13) / 34);
+                        float h1 = frac(sin(id * 12.99 + seg * 78.23) * 43758.55), h2 = frac(sin(id * 39.35 + seg * 11.14) * 24634.63);
+                        half lum = dot(colour, half3(0.3, 0.6, 0.1)) / 0.16;
+                        half3 crop = h1 < 0.34 ? half3(0.115, 0.075, 0.045) : h1 < 0.66 ? half3(0.075, 0.105, 0.032) : half3(0.25, 0.185, 0.075);
+                        half furrow = h1 < 0.66 ? 0.5 + 0.5 * sin(step1 * 75.4) : 0.5;
+                        furrow = lerp(0.5, furrow, saturate(1.4 - fw * 24));
+                        colour = lerp(colour, crop * clamp(lum, 0.5, 1.6) * lerp(0.62, 1.38, furrow), zone * (h2 < 0.72 ? 0.85 : 0.1));
+                        half riser = smoothstep(0.74 - fw, 0.76 + fw, f) * zone;
+                        half3 rc, rb; half rh;
+                        Wrap(2, p, dx, dy, n, Away(2, off), rc, rb, rh);
+                        colour = lerp(colour, rc * lerp(0.75, 1.1, rh), riser);
+                        bump = lerp(bump, rb * 1.3 + half3(n.x, 0, n.z) / max(length(n.xz), 0.05) * 0.9, riser);
+                        height = lerp(height, rh, riser);
+                        colour *= 1 - 0.45 * zone * (1 - smoothstep(0, 0.12, f));                    // shade at the foot of the wall above
+                        terraced = riser;
+                    }
+                }
+                if (k1 == 4) colour *= half3(0.80, 0.84, 0.80);                                        // autumn straw, not yellow
                 // the land is never one even colour: dry and lush patches, worn steep places, dust of snow high up
                 half2 wide = SAMPLE_TEXTURE2D_ARRAY(_FarN, sampler_FarN, p.xz / 437, 0).yz - 0.5, mid = SAMPLE_TEXTURE2D_ARRAY(_FarN, sampler_FarN, p.zx / 97, 3).xz - 0.5;
-                half patch = saturate(0.5 + wide.x * 0.9 + mid.x * 0.7), green = (k1 == 3 || k1 == 4 || k1 == 5) ? 1 : 0;
+                half patch = saturate(0.5 + wide.x * 0.9 + mid.x * 0.7), green = ((k1 == 3 || k1 == 4 || k1 == 5) ? 1 : 0) * (1 - terraced);
                 colour *= lerp(half3(1, 1, 1), lerp(half3(0.80, 0.92, 0.78), half3(1.20, 1.07, 0.86), patch), 0.25 + 0.75 * green);
                 colour *= 1 + (wide.y + mid.y) * 0.22;
                 half steep = 1 - n.y;

@@ -61,14 +61,14 @@ pub fn load(out: &mut Out, dir: &Path) -> usize {
                     mat = m.to_string();
                     body = tag.starts_with("body");
                 }
-                Some("v") => { let p: Vec<f32> = w.take(3).map(|x| x.parse().unwrap()).collect(); v.push([p[0], p[2], p[1]]); }   // Z-up to Y-up
+                Some("v") => { let p: Vec<f32> = w.take(3).map(|x| x.parse().unwrap()).collect(); v.push([-p[0], p[2], p[1]]); }   // Z-up to Y-up, seen from the front the same way round, so signs read correctly
                 Some("f") => {
                     let poly: Vec<V3> = w.map(|t| v[t.split('/').next().unwrap().parse::<usize>().unwrap() - 1]).collect();
                     for p in &poly { for k in 0..3 { lo[k] = lo[k].min(p[k]); hi[k] = hi[k].max(p[k]); } }
                     for t in triangulate(&poly) {
                         let (a, b, c) = (poly[t[0]], poly[t[1]], poly[t[2]]);
                         if crate::mesh::len(cross(sub(b, a), sub(c, a))) < 1e-10 { continue; }
-                        it.tri_box(&mat, a, c, b, 2.0);                // swapping Y and Z mirrors, so the winding turns round
+                        it.tri_box(&mat, a, b, c, 2.0);
                     }
                 }
                 _ => {}

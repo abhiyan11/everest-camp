@@ -66,6 +66,12 @@ impl Item {
         part.tri.extend([base, base + 1, base + 2]);
     }
 
+    /// Rounds the shading of the last triangle: its corners lean towards the directions `d` (item space).
+    pub fn soften(&mut self, mat: &str, d: [V3; 3], k: f32) {
+        let r = d.map(|v| norm(self.rot(v)));
+        if let Some(p) = self.parts.get_mut(mat) { let n = p.nrm.len(); for i in 0..3 { p.nrm[n - 3 + i] = norm(add(mul(p.nrm[n - 3 + i], 1.0 - k), mul(r[i], k))); } }
+    }
+
     /// A flat polygon turned so its front faces `toward` (local space).
     pub fn face(&mut self, mat: &str, pts: &[V3], tile: f32, toward: V3) {
         let n = cross(sub(pts[1], pts[0]), sub(pts[2], pts[0]));

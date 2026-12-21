@@ -9,6 +9,7 @@ mod mesh;
 mod more;
 mod sculpt;
 mod probe;
+mod scenic;
 mod world;
 
 fn main() {
@@ -33,6 +34,7 @@ fn main() {
     w.alleys(&mut out);
     w.buildings();
     w.helipad();
+    w.scenery(&mut out);
     w.flush(&mut out);
     w.save();
     out.save(&root, "extra");
