@@ -180,7 +180,7 @@ public static partial class NamcheSetup
         float along = f.heading, face = f.heading - 90f;                              // buildings look across the apron to the runway
         foreach (Transform t in air.Cast<Transform>().ToArray())
             if (t.name.StartsWith("Air_Terminal") || t.name.StartsWith("Air_Tower") || t.name.StartsWith("Air_Hangar") || t.name.StartsWith("Air_Fence")) Object.DestroyImmediate(t.gameObject);
-        Material stone = Surf("M_Air_Stone", "StoneWall", 0.42f, 1.3f), rubble = Surf("M_Air_Rubble", HasTex("T_Rubble_D") ? "Rubble" : "StoneWall", 0.36f, 1.4f), plaster = Surf("M_Air_Plaster", "Plaster", 0.4f);
+        Material stone = Surf("M_Air_Stone", "StoneWall", 0.42f, 1.3f), rubble = Surf("M_Air_Rubble", "StoneBlock", 0.36f, 1.4f), plaster = Surf("M_Air_Plaster", "Plaster", 0.4f);
         Material wood = Surf("M_Air_Wood", "Wood", 0.6f), dark = Surf("M_Air_DarkWood", "DarkWood", 0.6f), blue = Surf("M_Air_BlueWood", "BlueWood", 0.6f), red = Surf("M_Air_RedWood", "RedWood", 0.6f);
         Material tin = Surf("M_Air_TinBlue", "MetalBlue", 0.45f, 1.2f), tinRed = Surf("M_Air_TinRed", "MetalRust", 0.45f, 1.2f, new Color(1f, 0.55f, 0.46f)), iron = Surf("M_Air_Iron", HasTex("T_TinNew_D") ? "TinNew" : "MetalRust", 0.45f, 1.2f);
         Material concrete = Surf("M_Air_Concrete", HasTex("T_Apron_D") ? "Apron" : "Plaster", 0.22f, 1f, new Color(2.1f, 2.05f, 1.95f)), black = Surf("M_Air_BlackPlaster", "PlasterBlack", 0.5f);
@@ -437,7 +437,13 @@ public static partial class NamcheSetup
         Set(life, "wooden_ladder", H(-11.2f, 3.4f), face + 90f);
         for (int i = 0; i < 6; i++) Set(life, "cement_bag", H(8.4f + i % 3 * 0.75f, 5.5f + i / 3 * 0.6f), face + 12f * J(), 1f, 25f);
         for (int i = 0; i < 2; i++) Set(life, "flood_lights", FlatAt(f, 124f + i * 118f, W + 28f), face + 180f);
-        for (int i = 0; i < 5; i++) Set(life, "street_lamp_01", FlatAt(f, 104f + i * 14f + (i > 3 ? 90f : 0f), W + 31.5f), face);
+        GameObject lamp = ExtraPrefab("Bld_Lamp");                                                                       // the solar lamps of the villages, not city ones
+        for (int i = 0; i < 6 && lamp != null; i++)
+        {
+            GameObject g = (GameObject)PrefabUtility.InstantiatePrefab(lamp);
+            g.transform.SetParent(life, false);
+            g.transform.SetPositionAndRotation(OnLand(FlatAt(f, 104f + i * 28f, W + 31.2f)), Quaternion.Euler(0f, face, 0f));
+        }
         for (int i = 0; i < 9; i++) Set(life, "concrete_road_barrier", FlatAt(f, 98f, W + 2f + i * 3.1f), along + 90f + 5f * J());
         for (int i = 0; i < 3; i++) Set(life, "propane_tank", T(-13f + i * 0.7f, -6.4f), 360f * J(), 1f, 18f);
     }

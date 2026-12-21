@@ -94,8 +94,8 @@ public static partial class NamcheSetup
         Skin(M("M_X_RoofGreen"), "MetalGreen", 0.5f, 1f);
         Skin(M("M_X_RoofRed"), "MetalRust", 0.5f, 1f, false, new Color(1f, 0.55f, 0.48f));
         Skin(M("M_X_Asphalt"), "Asphalt", 0.25f, 1f);
-        Skin(M("M_X_Road"), "Flagstone", 0.36f, 1.4f, false, new Color(1f, 0.96f, 0.9f));
-        Skin(M("M_X_Paving"), "Flagstone", 0.42f, 1.4f);
+        Skin(M("M_X_Road"), "Flagstone", 0.8f, 1.5f, false, new Color(0.70f, 0.80f, 0.95f));
+        Skin(M("M_X_Paving"), "Flagstone", 0.9f, 1.5f, false, new Color(0.72f, 0.82f, 0.97f));
         Skin(M("M_X_Verge"), "Trail", 0.4f, 1.2f);
         Skin(M("M_X_Soil"), "Trail", 0.5f, 1.2f, false, new Color(0.62f, 0.47f, 0.36f));
         Skin(M("M_X_Boulder"), "RockSkin", 0.62f, 1.6f, false, new Color(1.30f, 1.26f, 1.20f));

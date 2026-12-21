@@ -228,7 +228,7 @@ public class NamcheArms : MonoBehaviour
         b.strike = blow;
         b.strikeAt = blowAt;
         if (Time.time > fistsUntil + 60f) saluted = false;
-        if (b.guard > 0f || blow != NamcheFight.Move.None) b.ShowAxe(false);
+        if (b.guard > 0f || b.salute > 0f || blow != NamcheFight.Move.None) b.ShowAxe(false);
         else if (Time.time < fistsUntil + 0.5f) b.ShowAxe(player.riding == null);
     }
 
