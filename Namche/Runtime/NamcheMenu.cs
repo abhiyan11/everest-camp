@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
 
 /// The start menu, over slow camera flights through the real map, and the pause menu. Works with mouse, keyboard and gamepad.
@@ -12,7 +14,7 @@ public class NamcheMenu : MonoBehaviour
     public NamcheHud hud;
     public Shot[] shots = new Shot[0];
     public string title = "EVEREST CAMP";
-    public string[] thanks = { "@a_bn56", "@sugg.aam" };
+    public string[] thanks = { "@a_bn56", "@sugg.aam", "@avinesh_7371" };
 
     [Tooltip("One picture for every place, in the same order, and one of the whole valley last.")]
     public Texture2D[] pictures = new Texture2D[0];
@@ -29,12 +31,14 @@ public class NamcheMenu : MonoBehaviour
     public static NamcheMenu Instance { get; private set; }
     public bool Open { get { return open; } }
 
-    static readonly string[] Lines = { "CLIMB HIGHER", "RIDE HARDER", "FIND THE OLD MONASTERY", "FOLLOW THE RIVER", "REACH THE SHRINE", "JUMP FURTHER", "REST AT THE LAKE", "YOUR MOUNTAIN. YOUR WAY." };
+    static readonly string[] Lines = { "THE MOUNTAIN IS WAITING", "WALK THE OLD TRAILS", "FIND THE HIDDEN GOMPA", "FOLLOW THE MILK RIVER", "CATCH THE MORNING FLIGHT", "RIDE THE HIGH PASTURES", "REST BY THE LAKE", "YOUR MOUNTAIN. YOUR WAY." };
     GameObject root, lockup, splash;
-    CanvasGroup group;
-    RectTransform sheet, list, splashTitle, splashLine;
-    Text heading, about, foot, press, line;
-    Image shade, top, bottom, flash;
+    CanvasGroup group, splashGroup;
+    RectTransform sheet, list, splashTitle, splashLine, splashLine2;
+    Text heading, about, foot, press, line, nepali;
+    Image shade, top, bottom, flash, halo;
+    Volume blur;
+    DepthOfField blurDof;
     readonly List<Item> items = new List<Item>();
     readonly List<RectTransform> flakes = new List<RectTransform>();
     string page = "";
@@ -43,12 +47,34 @@ public class NamcheMenu : MonoBehaviour
     float shotAt, openedAt, shownAt, black = 1f, lit;
     Vector2 lastPointer;
 
-    void Awake() { Instance = this; }
+    void Awake() { Instance = this; thanks = NamcheUI.WithThanks(thanks); }
+
+    /// A soft blur of the film behind the cards, made at run time so the saved look is never changed.
+    void MakeBlur()
+    {
+        if (blur != null) return;
+        GameObject g = new GameObject("Menu blur");
+        g.transform.SetParent(transform, false);
+        blur = g.AddComponent<Volume>();
+        blur.isGlobal = true;
+        blur.priority = 50f;
+        blur.weight = 0f;
+        VolumeProfile p = ScriptableObject.CreateInstance<VolumeProfile>();
+        p.hideFlags = HideFlags.DontSave;
+        blurDof = p.Add<DepthOfField>(true);
+        blurDof.mode.value = DepthOfFieldMode.Gaussian;
+        blurDof.gaussianStart.value = 0f;
+        blurDof.gaussianEnd.value = 6f;
+        blurDof.gaussianMaxRadius.value = 1.5f;
+        blurDof.highQualitySampling.value = true;
+        blur.profile = p;
+    }
     void OnDestroy() { if (Instance == this) Instance = null; }
 
     void Make()
     {
         if (root != null) return;
+        MakeBlur();
         root = new GameObject("Menu");
         root.transform.SetParent(transform, false);
         NamcheUI.Screen(root, 60);
@@ -68,24 +94,32 @@ public class NamcheMenu : MonoBehaviour
         sheet.anchorMin = sheet.anchorMax = sheet.pivot = ul;
         sheet.sizeDelta = new Vector2(1920, 1080);
         lockup = NamcheUI.Group("Title", sheet).gameObject;
-        NamcheUI.Label(lockup.transform, title, 112, Color.white, ul, new Vector2(108, -70), TextAnchor.UpperLeft, true, 4f);
-        NamcheUI.Box(lockup.transform, NamcheUI.Gold, ul, new Vector2(112, -212), new Vector2(72, 5));
-        NamcheUI.Label(lockup.transform, "KHUMBU, NEPAL", 24, NamcheUI.Soft, ul, new Vector2(204, -200), TextAnchor.UpperLeft);
+        NamcheUI.Write(lockup.transform, "सगरमाथा", NamcheUI.NepaliFont, 24, NamcheUI.Gold, ul, new Vector2(114, -74), TextAnchor.UpperLeft);
+        NamcheUI.Write(lockup.transform, NamcheUI.Spaced(title.ToUpperInvariant()), NamcheUI.TitleFont, 80, Color.white, ul, new Vector2(108, -104), TextAnchor.UpperLeft, 3f);
+        NamcheUI.Box(lockup.transform, NamcheUI.Gold, ul, new Vector2(114, -212), new Vector2(56, 2));
+        NamcheUI.Write(lockup.transform, NamcheUI.Spaced("KHUMBU  ·  NEPAL"), NamcheUI.LightFont, 20, NamcheUI.Soft, ul, new Vector2(188, -201), TextAnchor.UpperLeft);
         heading = NamcheUI.Label(sheet, "", 96, Color.white, ul, new Vector2(108, -84), TextAnchor.UpperLeft, true, 4f);
         list = NamcheUI.Group("List", sheet);
         about = NamcheUI.Label(sheet, "", 30, new Color(1, 1, 1, 0.92f), ul, new Vector2(112, -250), TextAnchor.UpperLeft);
         about.lineSpacing = 1.3f;
         foot = NamcheUI.Label(sheet, "", 22, NamcheUI.Soft, ul, new Vector2(112, -1000), TextAnchor.UpperLeft);
 
-        // the first screen: the name lands with a bang, then one line changes with every view
+        // the first screen: the name comes slowly out of the dark over the flight, then one line changes with every view
         splash = NamcheUI.Group("Start screen", root.transform).gameObject;
-        Image fog = NamcheUI.Box(splash.transform, new Color(0.02f, 0.03f, 0.05f, 0.75f), Vector2.zero, Vector2.zero, Vector2.zero, NamcheUI.Rise);
-        fog.rectTransform.anchorMax = new Vector2(1, 0.75f);
-        splashTitle = NamcheUI.Label(splash.transform, title, 250, Color.white, mid, new Vector2(0, 60), TextAnchor.MiddleCenter, true, 7f).rectTransform;
-        splashLine = NamcheUI.Box(splash.transform, NamcheUI.Gold, mid, new Vector2(0, -98), new Vector2(0, 6)).rectTransform;
-        line = NamcheUI.Label(splash.transform, "", 44, Color.white, mid, new Vector2(0, -150), TextAnchor.MiddleCenter, false, 3f);
-        press = NamcheUI.Label(splash.transform, "PRESS ANY KEY", 40, NamcheUI.Gold, low, new Vector2(0, 190), TextAnchor.MiddleCenter, false, 3f);
-        NamcheUI.Label(splash.transform, "INSTAGRAM    " + string.Join("     ", thanks), 28, Color.white, low, new Vector2(0, 96), TextAnchor.MiddleCenter);
+        splashGroup = splash.AddComponent<CanvasGroup>();
+        Image fog = NamcheUI.Box(splash.transform, new Color(0.01f, 0.015f, 0.03f, 0.85f), Vector2.zero, Vector2.zero, Vector2.zero, NamcheUI.Rise);
+        fog.rectTransform.anchorMax = new Vector2(1, 0.7f);
+        halo = NamcheUI.Box(splash.transform, new Color(NamcheUI.Gold.r, NamcheUI.Gold.g, NamcheUI.Gold.b, 0f), mid, new Vector2(0, 40), new Vector2(1700, 520), NamcheUI.Glow);
+        nepali = NamcheUI.Write(splash.transform, "सगरमाथा", NamcheUI.NepaliFont, 34, NamcheUI.Gold, mid, new Vector2(0, 168), TextAnchor.MiddleCenter);
+        splashTitle = NamcheUI.Write(splash.transform, NamcheUI.Spaced(title.ToUpperInvariant()), NamcheUI.TitleFont, 150, Color.white, mid, new Vector2(0, 60), TextAnchor.MiddleCenter, 4f).rectTransform;
+        splashLine = NamcheUI.Box(splash.transform, NamcheUI.Gold, mid, new Vector2(-24, -48), new Vector2(0, 1.5f)).rectTransform;
+        splashLine.pivot = new Vector2(1f, 0.5f);
+        splashLine2 = NamcheUI.Box(splash.transform, NamcheUI.Gold, mid, new Vector2(24, -48), new Vector2(0, 1.5f)).rectTransform;
+        splashLine2.pivot = new Vector2(0f, 0.5f);
+        NamcheUI.Box(splash.transform, NamcheUI.Gold, mid, new Vector2(0, -48), new Vector2(12, 12), NamcheUI.Diamond);
+        line = NamcheUI.Write(splash.transform, "", NamcheUI.LightFont, 30, Color.white, mid, new Vector2(0, -104), TextAnchor.MiddleCenter, 2f);
+        press = NamcheUI.Write(splash.transform, NamcheUI.Spaced("PRESS ANY KEY"), NamcheUI.LightFont, 24, NamcheUI.Gold, low, new Vector2(0, 200), TextAnchor.MiddleCenter, 2f);
+        NamcheUI.Write(splash.transform, NamcheUI.Spaced("SPECIAL THANKS") + "          " + string.Join("     ·     ", thanks), NamcheUI.LightFont, 20, new Color(1, 1, 1, 0.66f), low, new Vector2(0, 42), TextAnchor.MiddleCenter);
         flash = NamcheUI.Box(root.transform, Color.clear, Vector2.zero, Vector2.zero, Vector2.zero);
         NamcheUI.Stretch(flash.rectTransform);
     }
@@ -146,6 +180,7 @@ public class NamcheMenu : MonoBehaviour
         open = false;
         NamcheInput.Swallow();
         root.SetActive(false);
+        if (blur != null) blur.weight = 0f;
         Time.timeScale = 1f;
         AudioListener.pause = false;
         NamcheSounds.MusicTo(0f);
@@ -162,6 +197,7 @@ public class NamcheMenu : MonoBehaviour
         for (float t = 0f; t < 1f; t += Mathf.Min(Time.unscaledDeltaTime, 0.05f) / 0.9f) { hud.Black(t); group.alpha = 1f - t; yield return null; }
         hud.Black(1f);
         root.SetActive(false);
+        if (blur != null) blur.weight = 0f;
         open = main = false;
         NamcheGame.Place p = game.places.Length > place ? game.places[place] : null;
         if (p != null && place > 0) game.player.Travel(p.at, p.heading);
@@ -218,9 +254,11 @@ public class NamcheMenu : MonoBehaviour
         }
         else if (name == "our instagram")
         {
-            for (int i = 0; i < thanks.Length; i++) Profile(thanks[i], new Rect(112 + i * 640, 250, 600, 470));
+            int n = Mathf.Max(1, thanks.Length);
+            float step = Mathf.Min(640f, 1716f / n), wide = step - 30f;
+            for (int i = 0; i < thanks.Length; i++) Profile(thanks[i], new Rect(112 + i * step, 250, wide, 470));
             about.rectTransform.anchoredPosition = new Vector2(112, -752);
-            about.text = "<size=23>Made with: plants, rocks and sky from Poly Haven (CC0).  Heights: SRTM, NASA / USGS, via AWS Terrain Tiles.\nClimber based on Blender Studio's Human Base Meshes.  Music and sounds made for this game.</size>";
+            about.text = "<size=23>Made with: plants, rocks and sky from Poly Haven (CC0).  Heights: SRTM, NASA / USGS, via AWS Terrain Tiles.\nClimber based on Blender Studio's Human Base Meshes.  Music and sounds made for this game." + (GameObject.Find("Heritage houses") != null ? "\n\"Traditional House.\" by Bhuwan Khadka on Sketchfab, CC BY 4.0, placed and scaled for this valley." : "") + "</size>";
             Row("BACK", new Rect(112, 884, 300, 62), Home);
         }
         else if (name == "settings")
@@ -239,7 +277,7 @@ public class NamcheMenu : MonoBehaviour
         }
         else
         {
-            about.text = "<color=#FFC24D>ON FOOT</color>\nW A S D  walk      SHIFT  run      SPACE  jump      E  get on or in, open doors, use\nX  next weapon      LEFT MOUSE  shoot      RIGHT MOUSE  aim      R  reload\n<color=#FFC24D>VEHICLES</color>\nW S  gas and brake      A D  steer      SPACE  handbrake      E  get out, or jump out at speed (it hurts)\nF  lights      B  horn      R  repair\n<color=#FFC24D>WORLD</color>\nM  map      1 - 8  travel      H  show keys      G  quality\n<color=#FFC24D>GAMEPAD</color>\nsticks  move and look      triggers  gas and brake      Y  get on";
+            about.text = "<color=#FFC24D>ON FOOT</color>\nW A S D  walk      SHIFT  run      SPACE  jump      E  get on or in, open doors, use\nX  next weapon      LEFT MOUSE  shoot      RIGHT MOUSE  aim      R  reload\nBARE HANDS   LEFT MOUSE  mukka, ghussa, kuhino, laat (in the air: udne laat)      RIGHT MOUSE  block      SPACE at a wall  climb over\n<color=#FFC24D>VEHICLES</color>\nW S  gas and brake      A D  steer      SPACE  handbrake      E  get out, or jump out at speed (it hurts)\nF  lights      B  horn      R  repair\n<color=#FFC24D>WORLD</color>\nM  map      1 - 8  travel      H  show keys      G  quality\n<color=#FFC24D>GAMEPAD</color>\nsticks  move and look      triggers  gas and brake      Y  get on";
             Row("BACK", new Rect(112, 800, 300, 62), Home);
         }
     }
@@ -349,8 +387,8 @@ public class NamcheMenu : MonoBehaviour
         top.rectTransform.sizeDelta = bottom.rectTransform.sizeDelta = new Vector2(0, Mathf.MoveTowards(top.rectTransform.sizeDelta.y, first ? 84f : 0f, dt * 220f));
         Drift(flakes, dt);
         if (main) Fly();
-        lit = Mathf.MoveTowards(lit, first ? 0f : 0.62f, dt * 2f);                  // the film goes dark behind the cards
-        shade.color = main ? new Color(0.01f, 0.015f, 0.03f, Mathf.Max(black, lit)) : new Color(0.01f, 0.015f, 0.03f, 0.72f);
+        lit = Mathf.MoveTowards(lit, first ? 0f : 0.5f, dt * 2f);                   // the film goes dark and soft behind the cards
+        if (blur != null) blur.weight = Mathf.MoveTowards(blur.weight, first || starting ? 0f : 1f, dt * 2.5f);        shade.color = main ? new Color(0.01f, 0.015f, 0.03f, Mathf.Max(black, lit)) : new Color(0.01f, 0.015f, 0.03f, 0.72f);
         flash.color = new Color(1, 1, 1, Mathf.MoveTowards(flash.color.a, 0f, dt * 1.8f));
         if (first) Splash(now - shownAt);
         if (!starting) Choose();
@@ -388,20 +426,25 @@ public class NamcheMenu : MonoBehaviour
         }
     }
 
-    /// The name falls into place, then waits for a key.
+    static float Ease(float k) { k = Mathf.Clamp01(k); return k * k * (3f - 2f * k); }
+
+    /// The name comes out of the dark and settles, a low note sounds, the rules draw out, then it waits for a key.
     void Splash(float t)
     {
-        float k = Mathf.Clamp01((t - 0.35f) / 0.38f);
-        splashTitle.localScale = Vector3.one * (Mathf.Lerp(2.6f, 1f, k * k) + 0.012f * Mathf.Max(0f, t - 0.7f) / (1f + Mathf.Max(0f, t) * 0.12f));
+        float k = Ease((t - 0.3f) / 2.2f);
+        splashTitle.localScale = Vector3.one * (Mathf.Lerp(1.08f, 1f, k) - 0.004f * Mathf.Sin(t * 0.4f));
         splashTitle.GetComponent<Text>().color = new Color(1, 1, 1, k);
-        if (k >= 1f && !slammed) { slammed = true; flash.color = new Color(1, 1, 1, 0.75f); NamcheSounds.UI("UI_Boom", 1f); }
-        splashLine.sizeDelta = new Vector2(Mathf.Lerp(0f, 620f, 1f - Mathf.Exp(-5f * Mathf.Max(0f, t - 0.75f))), 6);
-        float since = Time.unscaledTime - shotAt, a = Mathf.Clamp01(t - 1f) * Mathf.Clamp01(since * 3f);
-        string s = Lines[Mathf.Max(0, shot) % Lines.Length];
+        nepali.color = new Color(NamcheUI.Gold.r, NamcheUI.Gold.g, NamcheUI.Gold.b, Ease((t - 1.2f) / 1.5f));
+        halo.color = new Color(NamcheUI.Gold.r, NamcheUI.Gold.g, NamcheUI.Gold.b, 0.1f * k * (0.85f + 0.15f * Mathf.Sin(t * 0.8f)));
+        if (k >= 0.92f && !slammed) { slammed = true; NamcheSounds.UI("UI_Boom", 0.45f); }
+        float rule = Mathf.Lerp(0f, 300f, 1f - Mathf.Exp(-3f * Mathf.Max(0f, t - 1.6f)));
+        splashLine.sizeDelta = splashLine2.sizeDelta = new Vector2(rule, 1.5f);
+        float since = Time.unscaledTime - shotAt, a = Ease((t - 2.2f) / 1f) * Ease(since * 1.5f) * Ease((5.2f - since) * 2f);
+        string s = NamcheUI.Spaced(Lines[Mathf.Max(0, shot) % Lines.Length]);
         if (line.text != s) line.text = s;
-        line.color = new Color(1, 1, 1, a);
-        line.rectTransform.anchoredPosition = new Vector2(Mathf.Lerp(60f, 0f, 1f - Mathf.Exp(-6f * since)), -150);
-        press.color = new Color(NamcheUI.Gold.r, NamcheUI.Gold.g, NamcheUI.Gold.b, Mathf.Clamp01(t - 1.4f) * (0.62f + 0.38f * Mathf.Sin(t * 3.4f)));
+        line.color = new Color(1, 1, 1, a * 0.9f);
+        line.rectTransform.anchoredPosition = new Vector2(0f, Mathf.Lerp(-92f, -104f, Ease(since * 0.8f)));
+        press.color = new Color(NamcheUI.Gold.r, NamcheUI.Gold.g, NamcheUI.Gold.b, Ease((t - 3f) / 1f) * (0.55f + 0.35f * Mathf.Sin(t * 2.2f)));
     }
 
     /// The nearest card in the direction of the key.
@@ -429,7 +472,7 @@ public class NamcheMenu : MonoBehaviour
         if (NamcheInput.Scripted && main && Time.unscaledTime > shownAt + 3f) { items[0].go(); return; }   // the tests press START by themselves
         if (page == "title")
         {
-            if (Time.unscaledTime > shownAt + 1f && NamcheInput.Any) { NamcheSounds.UI("UI_Start", 0.9f); flash.color = new Color(1, 1, 1, 0.35f); items[0].go(); }
+            if (Time.unscaledTime > shownAt + 1f && NamcheInput.Any) { NamcheSounds.UI("UI_Start", 0.9f); flash.color = new Color(1, 1, 1, 0.1f); items[0].go(); }
             return;
         }
         int was = at, y = NamcheInput.StepY, x = NamcheInput.StepX, over = -1;

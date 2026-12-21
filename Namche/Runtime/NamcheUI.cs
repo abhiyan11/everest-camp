@@ -5,11 +5,41 @@ using UnityEngine.UI;
 public static class NamcheUI
 {
     public static readonly Color Gold = new Color(1f, 0.76f, 0.30f), Ink = new Color(0.03f, 0.04f, 0.06f), Soft = new Color(1f, 1f, 1f, 0.72f), Bad = new Color(0.95f, 0.28f, 0.2f);
-    static Font text, title;
-    static Sprite disc, arrow, fade, bar, diamond, rise, sunset;
+    static Font text, title, light, deva;
+    static Sprite disc, arrow, fade, bar, diamond, rise, sunset, glow, grain;
 
     public static Font TextFont { get { if (text == null) text = Make("Bahnschrift", "Segoe UI", "Arial"); return text; } }
-    public static Font TitleFont { get { if (title == null) title = Make("Impact", "Bahnschrift", "Arial Black"); return title; } }
+    /// A tall engraved serif for names and titles, like letters cut in a mani stone.
+    public static Font TitleFont { get { if (title == null) title = Make("Sitka Banner", "Constantia", "Palatino Linotype", "Georgia", "Times New Roman"); return title; } }
+    /// Thin letters for small capitals spaced wide.
+    public static Font LightFont { get { if (light == null) light = Make("Bahnschrift Light", "Segoe UI Light", "Segoe UI", "Arial"); return light; } }
+    /// Devanagari. Legacy text does no shaping, so only use words without half letters, such as सगरमाथा.
+    public static Font NepaliFont { get { if (deva == null) deva = Make("Nirmala UI", "Nirmala Text", "Mangal", "Arial Unicode MS"); return deva; } }
+
+    /// The people thanked on the loading screen and in the menu. Scenes built by older versions keep their own list, so it is merged in.
+    public static readonly string[] Thanks = { "@a_bn56", "@sugg.aam", "@avinesh_7371" };
+    public static string[] WithThanks(string[] had)
+    {
+        System.Collections.Generic.List<string> all = new System.Collections.Generic.List<string>();
+        if (had != null) foreach (string s in had) if (!string.IsNullOrEmpty(s) && !all.Contains(s)) all.Add(s);
+        foreach (string s in Thanks) if (!all.Contains(s)) all.Add(s);
+        return all.ToArray();
+    }
+
+    /// Letters pulled apart, as on a film title: "EVEREST" becomes "E V E R E S T".
+    public static string Spaced(string s, int gap = 1)
+    {
+        if (string.IsNullOrEmpty(s)) return s;
+        System.Text.StringBuilder b = new System.Text.StringBuilder(s.Length * (gap + 1));
+        string pad = new string(' ', gap), word = new string(' ', gap * 3);
+        for (int i = 0; i < s.Length; i++)
+        {
+            if (s[i] == ' ') { b.Append(word); continue; }
+            b.Append(s[i]);
+            if (i < s.Length - 1 && s[i + 1] != ' ') b.Append(pad);
+        }
+        return b.ToString();
+    }
     static Font Make(params string[] names)
     {
         Font f = Font.CreateDynamicFontFromOSFont(names, 48);
@@ -40,6 +70,39 @@ public static class NamcheUI
 
     /// Solid at the bottom, clear at the top.
     public static Sprite Rise { get { if (rise == null) rise = Draw(4, 128, (x, y) => { float k = 1f - y / 128f; return k * k * (3f - 2f * k); }, Vector4.zero); return rise; } }
+
+    /// A soft round light, clear at the edge: for vignettes, sun glows and the shine behind a title.
+    public static Sprite Glow { get { if (glow == null) glow = Draw(128, 128, (x, y) => { float d = Mathf.Clamp01(1f - new Vector2(x - 64f, y - 64f).magnitude / 64f); return d * d * (3f - 2f * d); }, Vector4.zero); return glow; } }
+
+    /// Fine film grain that tiles; drift its uvRect every frame.
+    public static Texture2D Grain
+    {
+        get
+        {
+            if (grain != null) return grain.texture;
+            const int N = 256;
+            Texture2D t = new Texture2D(N, N, TextureFormat.RGBA32, false);
+            t.wrapMode = TextureWrapMode.Repeat;
+            t.filterMode = FilterMode.Point;
+            t.hideFlags = HideFlags.HideAndDontSave;
+            System.Random r = new System.Random(7);
+            Color32[] c = new Color32[N * N];
+            for (int i = 0; i < c.Length; i++) { byte v = (byte)r.Next(0, 256); c[i] = new Color32(v, v, v, (byte)r.Next(0, 256)); }
+            t.SetPixels32(c);
+            t.Apply(false, true);
+            grain = Sprite.Create(t, new Rect(0, 0, N, N), new Vector2(0.5f, 0.5f));
+            grain.hideFlags = HideFlags.HideAndDontSave;
+            return t;
+        }
+    }
+
+    /// A label in any font, with no shadow unless asked.
+    public static Text Write(Transform parent, string s, Font f, int size, Color c, Vector2 corner, Vector2 at, TextAnchor side, float shadow = 0f)
+    {
+        Text t = Label(parent, s, size, c, corner, at, side, false, shadow);
+        t.font = f;
+        return t;
+    }
 
     /// A round evening-sky gradient: yellow, orange, pink, violet.
     public static Sprite Sunset

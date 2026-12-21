@@ -57,6 +57,7 @@ public class NamcheSounds : MonoBehaviour
         }
     }
 
+    public static void Add(AudioClip c) { if (c != null) all[c.name] = c; }
     public static AudioClip Clip(string name) { AudioClip c; all.TryGetValue(name, out c); return c; }
 
     /// A sound somewhere in the world.

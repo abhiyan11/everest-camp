@@ -84,17 +84,24 @@ public static partial class NamcheSetup
         {
             foreach (string f in new[] { Gen, Gen + "/Materials", Gen + "/Prefabs", Gen + "/Terrain", Gen + "/Lite" }) MakeFolder(f);
             ImportTextures();
+            Tidy();
             ImportModels();
+            Tidy();
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             Dictionary<string, Material> mats = Materials();
             Dictionary<string, GameObject> prefabs = Prefabs(mats);
+            Tidy();
             Terrains(prefabs, density);
+            Tidy();
             Village(prefabs);
             Water(mats);
             Instances(prefabs, density);
             SunAndCamera(mats);
+            Tidy();
             Playable();
+            Tidy();
             Rooms(mats);
+            Tidy();
             ExtraWorld();                                                   // the airstrip is pressed into the land before people stand on it
             Villagers(mats);
             KhumbuInstaller.Install();                                      // the domestic flight service: gate, stand, runway and boarding
@@ -115,6 +122,14 @@ public static partial class NamcheSetup
     {
         if (EditorUtility.DisplayCancelableProgressBar("Building the Namche map", what + "  " + i + " / " + n, n == 0 ? 1f : (float)i / n))
             throw new OperationCanceledException("Cancelled. Run the menu item again to start over.");
+    }
+
+    /// Lets go of everything imported so far that the scene does not use, so that a PC with 12 GB of memory gets through.
+    static void Tidy()
+    {
+        AssetDatabase.SaveAssets();
+        EditorUtility.UnloadUnusedAssetsImmediate(true);
+        GC.Collect();
     }
 
     static void MakeFolder(string p)
@@ -149,8 +164,9 @@ public static partial class NamcheSetup
                 if (t == null) { Warn("texture not found by Unity: " + n); continue; }
                 bool normal = n.EndsWith("_N"), mask = n.EndsWith("_Mask"), leaf = leaves.Contains(n), sky = n == "Sky";
                 TextureImporterType type = normal ? TextureImporterType.NormalMap : TextureImporterType.Default;
-                int size = sky ? 4096 : 2048;
-                if (t.userData == "namche1" && t.textureType == type) continue;
+                int size = sky ? 4096 : SizeOf(t);
+                string tag = "ultra1 " + size;
+                if (t.userData == tag && t.textureType == type) continue;
                 t.textureType = type;
                 t.sRGBTexture = !(normal || mask);
                 t.alphaIsTransparency = leaf;
@@ -159,9 +175,10 @@ public static partial class NamcheSetup
                 t.mipmapEnabled = !sky;
                 t.streamingMipmaps = !sky;
                 t.wrapMode = leaf ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
-                t.anisoLevel = sky ? 1 : 8;
+                t.anisoLevel = sky ? 1 : 12;
                 t.maxTextureSize = size;
-                t.userData = "namche1";
+                if (!sky) Sharp(t, size);
+                t.userData = tag;
                 t.SaveAndReimport();
             }
         }
@@ -259,7 +276,7 @@ public static partial class NamcheSetup
                 m = new Material(Shader.Find("Namche/Foliage"));
                 m.enableInstancing = true;
                 m.SetTexture("_BaseMap", Tex(d.albedo));
-                m.SetColor("_BaseColor", flags ? Color.white : far ? new Color(0.66f, 0.74f, 0.70f, 1f) : ground ? new Color(0.95f, 0.95f, 0.95f, 1f) : new Color(0.82f, 0.92f, 0.84f, 1f));
+                m.SetColor("_BaseColor", flags ? Color.white : far ? new Color(0.66f, 0.74f, 0.70f, 1f) : ground ? new Color(0.95f, 0.95f, 0.95f, 1f) : new Color(0.60f, 0.64f, 0.56f, 1f));                  // the green of high firs, not of a lawn
                 m.SetFloat("_Cutoff", flags ? 0f : 0.35f);
                 m.SetFloat("_Bend", Has(d.name, "Shrub") ? 0.10f : ground ? 0.28f : 0f);
                 m.SetFloat("_Flutter", flags ? 0.035f : far ? 0f : ground ? 0.006f : 0.022f);
@@ -268,7 +285,7 @@ public static partial class NamcheSetup
                 bool fir = Has(d.name, "Fir_", "Larch_", "Sapling_");
                 m.SetFloat("_Tree", !fir ? 0f : far ? 2f : Has(d.name, "Sapling") ? 0f : 1f);
                 m.SetFloat("_Fall", Has(d.name, "Larch") ? 1f : 0f);
-                if (Has(d.name, "Larch")) m.SetColor("_BaseColor", far ? new Color(0.92f, 0.86f, 0.80f, 1f) : new Color(1.0f, 0.92f, 0.84f, 1f));
+                if (Has(d.name, "Larch")) m.SetColor("_BaseColor", far ? new Color(0.92f, 0.86f, 0.80f, 1f) : new Color(0.86f, 0.76f, 0.66f, 1f));
             }
             all[d.name] = Save(m, Gen + "/Materials/" + d.name + ".mat");
         }
@@ -459,7 +476,7 @@ public static partial class NamcheSetup
             layers[d.name] = Save(t, Gen + "/Terrain/" + d.name + ".terrainlayer");
         }
         Shader ground = Shader.Find("Namche/Ground");
-        Texture2DArray nd = Slices("Near_D", 3, 3, true), nn = Slices("Near_N", 3, 3, false), fd = Slices("Far_D", 3, 2, true), fn = Slices("Far_N", 3, 2, false);
+        Texture2DArray nd = UltraGround ? GroundArray(true) : Slices("Near_D", 3, 3, true), nn = UltraGround ? GroundArray(false) : Slices("Near_N", 3, 3, false), fd = Slices("Far_D", 3, 2, true), fn = Slices("Far_N", 3, 2, false);
 
         List<TreePrototype> protos = new List<TreePrototype>();
         foreach (string n in man.treeNames)
@@ -542,10 +559,12 @@ public static partial class NamcheSetup
             t.groupingID = 0;
             t.heightmapPixelError = 4f;
             t.basemapDistance = 20000f;                         // the ground shader does its own far view
-t.drawTreesAndFoliage = false;                      // "Rocks and plants" draws the trees, many times faster
+            t.drawTreesAndFoliage = false;                      // "Rocks and plants" draws the trees, many times faster
             t.treeBillboardDistance = 5000f;                    // the trees bring their own far-away version
             t.treeMaximumFullLODCount = 100000;
             grid[d.x, d.z] = t;
+            hb = sb = tb = null; hm = null; am = null; tf = null; ti = null;
+            GC.Collect();
         }
         int n1 = man.tileCount;
         for (int x = 0; x < n1; x++)
@@ -735,6 +754,7 @@ t.drawTreesAndFoliage = false;                      // "Rocks and plants" draws 
         bloom.threshold.value = 0.95f;
         bloom.intensity.value = 0.38f;
         bloom.scatter.value = 0.68f;
+        SunGlare(l);
         foreach (VolumeComponent vc in look.components) AssetDatabase.AddObjectToAsset(vc, look);
         EditorUtility.SetDirty(look);
         vol.sharedProfile = look;

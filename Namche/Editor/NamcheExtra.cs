@@ -82,6 +82,7 @@ public static partial class NamcheSetup
         Material stone = Use("M_StoneBlock");
         if (stone != null && stone.HasProperty("_BaseMap")) { paving.SetTexture("_BaseMap", stone.GetTexture("_BaseMap")); paving.SetColor("_BaseColor", new Color(0.82f, 0.8f, 0.76f)); }
         foreach (string m in new[] { "M_X_Road", "M_X_Verge", "M_X_Paving", "M_X_Asphalt" }) { mats[m].SetFloat("_ReceiveShadows", 1f); mats[m].renderQueue = 2010; }
+        UltraMaterials(mats);
         RFile d = JsonUtility.FromJson<RFile>(File.ReadAllText(file));
         byte[] raw = File.ReadAllBytes(Data("extra.bin"));
         Dictionary<string, RItem> items = d.items.ToDictionary(i => i.name);
@@ -156,6 +157,9 @@ public static partial class NamcheSetup
             rocks.Rebuild();
         }
         Scenic(root);
+        AirportLife(root);                                                        // the detailed planes, flags, loads and drums
+        Trails(root);                                                             // flagstones, prayer flags and mani stones along the roads
+        Heritage(root);                                                           // the Sketchfab Sherpa house, when its model is there
         Ambience(root, x);
         Transport(root);
         NamcheGame game = UnityEngine.Object.FindAnyObjectByType<NamcheGame>();
@@ -203,6 +207,25 @@ public static partial class NamcheSetup
                 }
             if (!changed) continue;
             td.SetHeights(0, 0, h);
+            int ar = td.alphamapResolution, layers = td.alphamapLayers;
+            int grass = Array.FindIndex(td.terrainLayers, l => l.name == "grass"), dry = Array.FindIndex(td.terrainLayers, l => l.name == "drygrass"), worn = Array.FindIndex(td.terrainLayers, l => l.name == "path");
+            if (grass >= 0 && dry >= 0)
+            {
+                float[,,] am = td.GetAlphamaps(0, 0, ar, ar);
+                for (int r = 0; r < ar; r++)
+                    for (int c = 0; c < ar; c++)
+                    {
+                        float wx = o.x + (c + 0.5f) / ar * size.x - f.x, wz = o.z + (r + 0.5f) / ar * size.z - f.z, s = wx * dx + wz * dz, t = wx * dz - wz * dx;
+                        float gone = Mathf.Max(Mathf.Max(Mathf.Abs(s) - hl, 0f), Mathf.Max(t0 - t, t - t1, 0f)), k = 1f - Mathf.Clamp01((gone - 6f) / (f.edge + 14f));
+                        if (k <= 0f) continue;
+                        float n = Mathf.PerlinNoise(wx * 0.035f + 90f, wz * 0.035f + 40f), e = worn >= 0 ? Mathf.Clamp01(Mathf.PerlinNoise(wx * 0.11f + 7f, wz * 0.11f + 3f) * 3f - 1.75f) * 0.8f : 0f;
+                        for (int l = 0; l < layers; l++) am[r, c, l] *= 1f - k;
+                        am[r, c, grass] += k * (1f - e) * n;
+                        am[r, c, dry] += k * (1f - e) * (1f - n);
+                        if (worn >= 0) am[r, c, worn] += k * e;
+                    }
+                td.SetAlphamaps(0, 0, am);
+            }
             td.treeInstances = td.treeInstances.Where(ti =>
             {
                 float wx = o.x + ti.position.x * size.x - f.x, wz = o.z + ti.position.z * size.z - f.z;

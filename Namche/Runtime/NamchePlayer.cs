@@ -37,6 +37,11 @@ public class NamchePlayer : MonoBehaviour
     float downAt, stillFor, shake, slowUntil, mountAt;
     float fall, yaw, pitch = 12f, dist = 3.3f, lastGround, waterAt, waterCheck, lookIdle;
     bool hasWater;
+    // climbing over walls, jumps that forgive a late key, and the short freeze when a blow lands
+    bool vaulting, jumped, jumpHeldBefore;
+    float vaultAt, vaultTime, jumpWanted = -1f, freezeUntil;
+    Vector3 vaultFrom, vaultOver, vaultTo, vaultWay;
+    public bool Vaulting { get { return vaulting; } }
     readonly Collider[] near = new Collider[8];
 
     public bool Down { get { return down; } }
@@ -123,12 +128,13 @@ public class NamchePlayer : MonoBehaviour
     {
         if (KhumbuFlight.Riding) return;
         if (Time.timeScale == 0f || NamcheLoading.Active) return;                    // paused, or the start menu is open
-        Time.timeScale = Time.unscaledTime < slowUntil ? 0.35f : 1f;
+        Time.timeScale = Time.unscaledTime < freezeUntil ? 0.05f : Time.unscaledTime < slowUntil ? 0.35f : 1f;
         if (health > 0f && Time.time > hurtAt + 6f) health = Mathf.Min(1f, health + Time.deltaTime / 45f);
         prompt = "";
         if (riding != null || down) stamina = Mathf.Min(1f, stamina + Time.deltaTime / 10f);
         if (down) { Lie(); return; }
         if (getting || leaving) { Swing(); return; }
+        if (vaulting) { Over(); return; }
         if (riding != null)
         {
             if (riding.Speed > 3f) { prompt = "E  jump out"; if (NamcheInput.Use) Bail(); return; }
@@ -194,7 +200,17 @@ public class NamchePlayer : MonoBehaviour
             float climb = Vector3.Dot(wish.normalized, -Vector3.ProjectOnPlane(groundNormal, Vector3.up));
             top *= 1f - Mathf.Clamp(climb, -0.1f, 0.75f) * 0.75f;
         }
-        planar = Vector3.MoveTowards(planar, wish * top, (swimming ? 4f : OnGround ? 16f : 4f) * dt);
+        if (NamcheArms.Fists) top *= 0.72f;                                          // light steps with the fists up
+        // quick off the mark, softer to a stop: no gliding, and no jerk either
+        float grip = swimming ? 4f : !OnGround ? 5f : wish.sqrMagnitude < 0.01f ? 13f : Vector3.Dot(planar, wish) < 0f ? 24f : 15f;
+        planar = Vector3.MoveTowards(planar, wish * top, grip * dt);
+
+        // a jump pressed just before landing, or just after an edge, still counts
+        bool jumpKey = NamcheInput.JumpHeld;
+        if (jumpKey && !jumpHeldBefore) jumpWanted = Time.time + 0.14f;
+        jumpHeldBefore = jumpKey;
+        bool canJump = steep < cc.slopeLimit && !tired && stamina > 0.05f && !swimming;
+        if (Time.time < jumpWanted && canJump && Time.time - lastGround < 0.2f && Vault(wish)) return;
 
         if (swimming) fall = Mathf.Lerp(fall, (waterAt - 1.30f - transform.position.y) * 3f, 1f - Mathf.Exp(-5f * dt));
         else if (grounded && fall < -13.5f) { Crash(planar + Vector3.up * (fall * 0.35f), transform.right * 3f, -fall - 6f); return; }   // fell too far
@@ -204,9 +220,11 @@ public class NamchePlayer : MonoBehaviour
             if (landing > 4.5f) NamcheSounds.Play("Land", transform.position, Mathf.Clamp01(landing / 13f), 1f, 3f);
             if (landing > 10f) { Hurt((landing - 9f) * 0.05f, 0.05f); NamcheSounds.Any("Hurt", 2, transform.position + Vector3.up * 1.6f, 0.5f); Shake(landing * 0.02f); }
             fall = -3f;
-            if (NamcheInput.JumpHeld && steep < cc.slopeLimit && !tired && stamina > 0.05f) { stamina = Mathf.Max(0f, stamina - 0.04f); restFrom = Time.time + 0.8f; NamcheSounds.Any("Effort", 2, transform.position + Vector3.up * 1.6f, 0.35f); fall = Mathf.Sqrt(2f * 13.2f * jumpHeight); lastGround = -1f; }
+            jumped = false;
+            if ((jumpKey || Time.time < jumpWanted) && canJump) Jump();
         }
-        else fall = Mathf.Max(fall - 13.2f * dt, -55f);
+        else if (!grounded && !jumped && Time.time < jumpWanted && Time.time - lastGround < 0.12f && canJump) Jump();
+        else fall = Mathf.Max(fall - (jumped && fall > 2.2f && !jumpKey ? 30f : 13.2f) * dt, -55f);         // letting go early makes a short hop
 
         Vector3 v = planar;
         RaycastHit under;                                                            // the edge of a stair or stone also looks steep, so ask the ground right below too
@@ -241,11 +259,118 @@ public class NamchePlayer : MonoBehaviour
         }
     }
 
+    void Jump()
+    {
+        stamina = Mathf.Max(0f, stamina - 0.04f);
+        restFrom = Time.time + 0.8f;
+        jumped = true;
+        jumpWanted = -1f;
+        NamcheSounds.Any("Effort", 2, transform.position + Vector3.up * 1.6f, 0.35f);
+        fall = Mathf.Sqrt(2f * 13.2f * jumpHeight);
+        lastGround = -1f;
+    }
+
+    /// A wall or ledge up to chest height right ahead: put the hands on it and go over.
+    bool Vault(Vector3 wish)
+    {
+        Vector3 d = wish.sqrMagnitude > 0.05f ? wish.normalized : transform.forward;
+        RaycastHit wall = new RaycastHit(), top;
+        bool found = false;
+        for (float y = 0.40f; y < 1.3f && !found; y += 0.25f)
+            found = Physics.SphereCast(transform.position + Vector3.up * y - d * 0.15f, 0.10f, d, out wall, 1.0f, SolidMask, QueryTriggerInteraction.Ignore) && wall.normal.y < 0.45f && !(wall.collider is TerrainCollider);
+        if (!found || (wall.rigidbody != null && !wall.rigidbody.isKinematic)) return false;                    // loose things get pushed, not climbed
+        Vector3 into = Vector3.ProjectOnPlane(-wall.normal, Vector3.up).normalized;
+        if (Vector3.Dot(into, d) < 0.45f) return false;
+        Vector3 over = wall.point + into * 0.22f;
+        if (!Physics.Raycast(new Vector3(over.x, transform.position.y + 2.05f, over.z), Vector3.down, out top, 1.75f, SolidMask, QueryTriggerInteraction.Ignore)) return false;
+        float h = top.point.y - transform.position.y;
+        if (h < 0.45f || h > 1.65f || top.normal.y < 0.6f) return false;
+        if (Physics.CheckCapsule(top.point + Vector3.up * 0.42f, top.point + Vector3.up * 1.2f, 0.20f, SolidMask, QueryTriggerInteraction.Ignore)) return false;       // no room up there
+        RaycastHit land;
+        vaultTo = top.point + into * 0.10f;                                                                      // stand on it, unless there is ground close behind it
+        Vector3 beyond = wall.point + into * 1.15f;
+        if (Physics.Raycast(new Vector3(beyond.x, top.point.y + 0.6f, beyond.z), Vector3.down, out land, h + 2.4f, SolidMask, QueryTriggerInteraction.Ignore) && land.normal.y > 0.6f
+            && !Physics.CheckCapsule(land.point + Vector3.up * 0.45f, land.point + Vector3.up * 1.5f, 0.24f, SolidMask, QueryTriggerInteraction.Ignore)) vaultTo = land.point;
+        vaultTo += Vector3.up * 0.05f;
+        vaultFrom = transform.position;
+        vaultOver = new Vector3(top.point.x, top.point.y, top.point.z);
+        vaultWay = into;
+        vaultAt = 0f;
+        vaultTime = 0.50f + 0.24f * h;
+        vaulting = true;
+        jumpWanted = -1f;
+        body.vaultEdge = new Vector3(wall.point.x, top.point.y, wall.point.z);
+        stamina = Mathf.Max(0f, stamina - 0.05f);
+        restFrom = Time.time + 0.6f;
+        cc.enabled = false;
+        NamcheSounds.Any("Effort", 2, transform.position + Vector3.up * 1.5f, 0.4f);
+        NamcheSounds.Any("Cloth", 2, transform.position + Vector3.up, 0.6f);
+        return true;
+    }
+
+    void Over()
+    {
+        float dt = Time.deltaTime;
+        vaultAt = Mathf.Min(1f, vaultAt + dt / vaultTime);
+        float t = vaultAt, u = t * t * (3f - 2f * t);
+        Vector3 mid = vaultOver + Vector3.up * -0.28f;                                                            // the hips pass just above the top, the legs fold beside it
+        Vector3 a = Vector3.Lerp(vaultFrom, mid, Mathf.Clamp01(u * 2f)), b = Vector3.Lerp(mid, vaultTo, Mathf.Clamp01(u * 2f - 1f));
+        Vector3 c = 2f * mid - (vaultFrom + vaultTo) * 0.5f;                                                      // a curve through all three
+        transform.position = Vector3.Lerp((1f - u) * (1f - u) * vaultFrom + 2f * u * (1f - u) * c + u * u * vaultTo, u < 0.5f ? a : b, 0.25f);
+        transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(vaultWay), 1f - Mathf.Exp(-16f * dt));
+        body.mode = NamcheBody.Mode.Ground;
+        body.speed = 0f;
+        body.vault = Mathf.Max(t, 0.001f);
+        if (t < 1f) return;
+        vaulting = false;
+        body.vault = 0f;
+        transform.position = vaultTo;
+        cc.enabled = true;
+        fall = -1f;
+        jumped = false;
+        planar = vaultWay * 2.6f;
+        lastGround = Time.time;
+        NamcheSounds.Play("Land", transform.position, 0.35f, 1.1f, 3f);
+    }
+
+    void StopVault() { vaulting = false; if (body != null) body.vault = 0f; }
+
+    // ------------------------------------------------------------------ fighting
+    /// A step into the blow.
+    public void Lunge(float speed) { if (!vaulting && riding == null) planar += transform.forward * speed; }
+    /// Is there breath left for another blow?
+    public bool Spend(float breath) { if (tired || stamina < breath) return false; stamina -= breath; restFrom = Time.time + 0.7f; return true; }
+    /// The world holds its breath for a moment when a blow lands.
+    public void Freeze(float seconds) { freezeUntil = Mathf.Max(freezeUntil, Time.unscaledTime + seconds); }
+
+    /// Somebody hits the climber. Fists up and facing them takes most of it.
+    public bool Struck(Vector3 from, Vector3 d, float power)
+    {
+        if (down || riding != null || vaulting || getting || leaving || KhumbuFlight.Riding) return false;
+        Vector3 to = from - transform.position;
+        to.y = 0f;
+        bool blocked = NamcheArms.Guarding && Vector3.Dot(transform.forward, to.normalized) > 0.35f && Spend(0.04f);
+        Shake(blocked ? 0.12f : 0.18f + power * 0.09f);
+        planar += d * (power * (blocked ? 0.6f : 1.7f));
+        if (blocked) { NamcheSounds.Play("Fist", transform.position + Vector3.up * 1.4f, 0.4f, 0.8f, 3f); return true; }
+        body.stagger = 1f;
+        Hurt(power * 0.045f);
+        NamcheSounds.Any("Hurt", 2, transform.position + Vector3.up * 1.6f, 0.6f);
+        if (health <= 0f) Crash(d * 3.2f + Vector3.up * 1.6f, Vector3.Cross(Vector3.up, d) * 3f, 5f);
+        return true;
+    }
+
     void OnControllerColliderHit(ControllerColliderHit hit)
     {
         if (hit.normal.y > 0.2f) groundNormal = hit.normal;
         Rigidbody rb = hit.rigidbody;
-        if (rb != null && !rb.isKinematic && hit.moveDirection.y > -0.3f) rb.AddForceAtPosition(hit.moveDirection * (180f * Time.deltaTime), hit.point, ForceMode.Impulse);
+        if (rb != null && !rb.isKinematic && hit.moveDirection.y > -0.3f)
+        {
+            // pushes with the strength of his legs: light things get carried along at his own speed, heavy ones only creep
+            Vector3 d = new Vector3(hit.moveDirection.x, 0f, hit.moveDirection.z);
+            float lack = Mathf.Max(0f, Vector3.Dot(planar, d) - Vector3.Dot(rb.GetPointVelocity(hit.point), d));
+            rb.AddForceAtPosition(d * Mathf.Min(lack * rb.mass, 420f * Time.deltaTime), hit.point, ForceMode.Impulse);
+        }
     }
 
     public void Mount(NamcheRide r)
@@ -321,6 +446,7 @@ public class NamchePlayer : MonoBehaviour
     public void Crash(Vector3 velocity, Vector3 spin, float hit)
     {
         if (down) return;
+        StopVault();
         NamcheRide b = riding;
         riding = null;
         getting = leaving = false;
@@ -552,6 +678,7 @@ public class NamchePlayer : MonoBehaviour
 
     public void Teleport(Vector3 p, float heading)
     {
+        StopVault();
         if (down) { body.ragdoll.Stop(); down = false; body.ShowAxe(true); }
         stamina = health = 1f;
         tired = rescued = false;

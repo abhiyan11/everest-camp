@@ -24,6 +24,10 @@ public static partial class NamcheSetup
     {
         if (!File.Exists(Path.Combine(Application.dataPath, "Namche/Namche.unity"))) { Debug.LogError("[Namche] build the map first"); return false; }
         PlayerSettings.productName = GameName;
+        // no static batching: the SRP batcher already draws these cheaply. If the build crashes with "Failed to create 2D texture", run it with -batchmode -nographics
+        System.Reflection.MethodInfo batching = typeof(PlayerSettings).GetMethod("SetBatchingForPlatform", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+        if (batching != null) batching.Invoke(null, new object[] { BuildTarget.StandaloneWindows64, 0, 0 });
+        else Debug.LogWarning("[Namche] could not turn static batching off");
         BuildPlayerOptions o = new BuildPlayerOptions();
         o.scenes = Scenes();
         o.locationPathName = Path.Combine(dir, GameName + ".exe");

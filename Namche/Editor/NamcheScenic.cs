@@ -11,7 +11,7 @@ public static partial class NamcheSetup
     static void Scenic(Transform root)
     {
         GameObject village = GameObject.Find("Village"), marks = GameObject.Find("Landmarks");
-        Material[] tins = { Tinted("M_MetalBlue", "M_TinBlue", new Color(0.72f, 1.05f, 1.7f)), Tinted("M_MetalGreen", "M_TinGreen", new Color(0.75f, 1.25f, 1.05f)), Tinted("M_MetalRust", "M_TinRed", new Color(1.25f, 0.62f, 0.55f)) };
+        Material[] tins = { Tinted("M_MetalBlue", "M_TinBlue", new Color(0.86f, 0.98f, 1.16f)), Tinted("M_MetalGreen", "M_TinGreen", new Color(0.88f, 1.02f, 0.94f)), Tinted("M_MetalRust", "M_TinRed", new Color(1.0f, 0.56f, 0.48f)) };
         Material white = Tinted("M_Plaster", "M_Whitewash", new Color(1.08f, 1.05f, 0.98f)), rust = Use("M_MetalRust"), slate = Use("M_Slate"), stone = Use("M_StoneWall"), dark = Use("M_StoneBlock");
         Mesh[] walls = Enumerable.Range(0, 4).Select(i => ExtraPrefab("Bld_Boulders" + i)).Where(g => g != null).Select(g => g.GetComponent<MeshFilter>().sharedMesh).ToArray();
         Material boulder = Use("M_X_Boulder");
@@ -30,6 +30,7 @@ public static partial class NamcheSetup
                         f.GetComponent<MeshRenderer>().sharedMaterials = new[] { boulder };
                         foreach (MeshRenderer r in t.GetComponentsInChildren<MeshRenderer>(true)) if (r.gameObject != f.gameObject) r.sharedMaterials = r.sharedMaterials.Select(m => dark).ToArray();
                         foreach (Transform q in t.GetComponentsInChildren<Transform>(true)) GameObjectUtility.SetStaticEditorFlags(q.gameObject, StaticEditorFlags.OccludeeStatic);
+                        RoundStones(t.gameObject, f);
                         swapped++;
                     }
                     else if (group.name.StartsWith("House_") || group.name == "Lodge" || group.name == "Shed" || group.name == "FieldHut")

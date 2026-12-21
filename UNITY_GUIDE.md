@@ -27,6 +27,19 @@ The airstrip, roads, alleys, new buildings, room layouts, clothes and guns come 
 
 The light version has 15% of the trees, rocks and plants. The village and terrain are complete in both.
 
+### Add the Sherpa house from Sketchfab (optional)
+
+The hamlets can hold a detailed traditional house: ["Traditional House."](https://sketchfab.com/3d-models/traditional-house-f931772d7d924faaa7ac41e7c95539c8) by Bhuwan Khadka, licensed CC BY 4.0. It is not in this repository: Sketchfab asks you to sign in to download it.
+
+1. Sign in on Sketchfab and download the model. The download includes the original Blender file.
+2. Open it in Blender and choose **File > Export > FBX**. Set **Path Mode** to **Copy** and turn on the box next to it (**Embed Textures**).
+3. Save the FBX into `Assets/Namche/Models/Heritage/` (make the folder). If you have the **glTFast** package installed, the `.glb` download works too.
+4. Build the map again. Up to six houses are placed in the hamlets, each about 11 m across on a stone plinth, facing down the slope, with prayer flags from the roof. Unity 6.2 and later also makes lighter copies of the mesh for the distance.
+
+The credit appears in the menu under **Instagram** whenever the houses are in the map. Keep it there if you share the game: the licence requires it.
+
+The plane on Sketchfab named "NEPAL AIRPLANE" has no licence and cannot be downloaded, so the game cannot use it. The airstrip has its own plane instead, described below.
+
 ## Play
 
 Open `Assets/Namche/Loading.unity` and press **Play** to start with the loading screen and the menu. To skip them, open `Assets/Namche/Namche.unity` instead.
@@ -100,6 +113,11 @@ Units are metres. X is east, Z is north, and Y is real altitude minus 3000 m.
 - Crates, barrels and ramps at the Flower meadow
 - Out in the valleys: 11 hamlets with fields, 40 herders' huts (kharkas) with pens and yak-hair tents, 7 small gompas, 12 ruin sites (houses, a gompa, a watchtower, chortens), kani gates, mani stones, cairns, porters' rest stops and water mills, all marked on the big map
 - Cloud shadows, birds, wind in leaves and flags, and clear water with foam at the shore
+- A film-style loading screen: the valley's paintings drift between black bars with film grain. The name, with सगरमाथा above it, rises out of the dark and settles at the top. Each picture gets a caption about the place, and the special thanks sit in the lower bar.
+- A slower start screen: the name fades in over the flight in an engraved serif, with gold rules and a low note. The film behind the menu cards is softly blurred.
+- Traditional trails: the roads are laid flagstone with real relief, not a flat colour. Prayer flags (blue, white, red, green, yellow) are strung across them between wooden poles, and mani stone piles and mani walls stand beside them, so you keep the stones on your right as you climb.
+- The mountain airstrip: a detailed high-wing twin turboprop in red, white and blue, with a white peak on its tail. Its propellers spin up and blur when the engines start, and the beacon and wingtip strobes flash while it moves. Prayer flags run from the tower to the terminal and the hangar, porters' bags and doko baskets wait at the gate, and fuel drums stand by the hangar.
+- A soft glare and faint ghosts round the sun, hidden by mountains and cloud
 
 ## Change the feel
 
@@ -123,3 +141,6 @@ Units are metres. X is east, Z is north, and Y is real altitude minus 3000 m.
 - Vehicles: modelled for this project. The Crossfire, Scorpio and VR names belong to their owners, so get permission or change the names and the bikes' lettering before you sell the game.
 - Music and sounds: made for this project by code, with no recordings from anyone else
 - Village, monastery, shrine, bridges, terrain detail and layout: made for this project
+- Sherpa house, when you add it: ["Traditional House."](https://sketchfab.com/3d-models/traditional-house-f931772d7d924faaa7ac41e7c95539c8) by [Bhuwan Khadka](https://sketchfab.com/bkhadka2011), [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/). Scaled, placed on a stone plinth and given prayer flags for this map.
+- The plane, prayer flags, mani stones and airstrip props: made for this project by code. The airline colours are not any real airline's.
+- Special thanks: @a_bn56, @sugg.aam and @avinesh_7371 on Instagram

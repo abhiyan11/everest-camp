@@ -148,12 +148,29 @@ Shader "Namche/Ground"
                 }
                 half3 colour, bump;
                 half height, shine = Shine[k1], rough = Rough[k1];
-                Wrap(k1, p, dx, dy, n, Away(k1, off), colour, bump, height);
+                // close by, stones and ruts have real depth: march the view down into the height picture until it meets the ground
+                float3 pd = p;
+                UNITY_BRANCH if (off < 18 && n.y > 0.55 && k1 != 0)
+                {
+                    float3 v = (_WorldSpaceCameraPos - p) / off;
+                    half deep = (k1 == 1 || k1 == 2 || k1 == 7 || k1 == 8 ? 0.075 : 0.045) * saturate((18 - off) / 8);
+                    float2 way = -v.xz / max(dot(v, n), 0.22) * deep;
+                    float s = 1.0 / Size[k1], prev = 1, was = 0;
+                    const int STEPS = 12;
+                    for (int m = 1; m <= STEPS; m++)
+                    {
+                        float d1 = m / (float)STEPS;
+                        float h1 = 1 - SAMPLE_TEXTURE2D_ARRAY_GRAD(_NearN, sampler_NearN, (p.xz + way * d1) * s, k1, dx.xz * s, dy.xz * s).b;
+                        if (h1 <= d1) { float a1 = d1 - h1, b1 = prev; pd.xz = p.xz + way * lerp(d1, was, saturate(a1 / max(a1 + b1, 1e-4))); break; }
+                        prev = h1 - d1; was = d1; pd.xz = p.xz + way * d1;
+                    }
+                }
+                Wrap(k1, pd, dx, dy, n, Away(k1, off), colour, bump, height);
                 UNITY_BRANCH if (w2 > 0.04)
                 {
                     half3 colour2, bump2;
                     half height2;
-                    Wrap(k2, p, dx, dy, n, Away(k2, off), colour2, bump2, height2);
+                    Wrap(k2, pd, dx, dy, n, Away(k2, off), colour2, bump2, height2);
                     half share = w2 / (w1 + w2), t = saturate((share + (height2 - height) * 0.35 * saturate(share * 4) - 0.5) / 0.22 + 0.5);      // stones stick out of the grass
                     colour = lerp(colour, colour2, t);
                     bump = lerp(bump, bump2, t);

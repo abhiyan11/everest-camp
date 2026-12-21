@@ -25,6 +25,6 @@ S=[('village','hero',.70,1.35,-.30),('meadow','rider',.66,1.0,0),('aerial','port
 sheet=Image.new('RGB',(1920,1080)); imp=lambda s:ImageFont.truetype('C:/Windows/Fonts/impact.ttf',s)
 for k,(b,f,x,h,y) in enumerate(S):
     a=bg[b].resize((1920,1080)); g=fg[f]; H=int(1080*h); g=g.resize((g.width*H//g.height,H),Image.LANCZOS); a.paste(g,(int(1920*x-g.width/2),int(1080-H-1080*y)),g); d=ImageDraw.Draw(a)
-    d.text((90,70),'EVEREST CAMP',font=imp(120),fill='white',stroke_width=4,stroke_fill=(16,14,24)); d.text((96,760),'SPECIAL THANKS',font=imp(44),fill=(255,196,70),stroke_width=3,stroke_fill=(16,14,24)); d.text((96,820),'@a_bn56',font=imp(76),fill='white',stroke_width=3,stroke_fill=(16,14,24)); d.text((96,910),'@sugg.aam',font=imp(76),fill='white',stroke_width=3,stroke_fill=(16,14,24))
+    d.text((90,70),'EVEREST CAMP',font=imp(120),fill='white',stroke_width=4,stroke_fill=(16,14,24)); d.text((96,760),'SPECIAL THANKS',font=imp(44),fill=(255,196,70),stroke_width=3,stroke_fill=(16,14,24)); d.text((96,820),'@a_bn56',font=imp(76),fill='white',stroke_width=3,stroke_fill=(16,14,24)); d.text((96,910),'@sugg.aam',font=imp(76),fill='white',stroke_width=3,stroke_fill=(16,14,24)); d.text((96,1000),'@avinesh_7371',font=imp(60),fill='white',stroke_width=3,stroke_fill=(16,14,24))
     sheet.paste(a.resize((960,540),Image.LANCZOS),((k%2)*960,(k//2)*540))
 sheet.save(PREV,quality=92)

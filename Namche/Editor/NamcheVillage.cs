@@ -137,7 +137,7 @@ public static partial class NamcheSetup
         Material jacket = new Material(Use("M_Climber_Jacket"));
         jacket.SetTexture("_BaseMap", Tex("T_Jacket_Plain_D"));
         jacket.SetColor("_BaseColor", look.jacket);
-        jacket = Save(jacket, Gen + "/Materials/M_Villager_" + id + ".mat");
+        jacket = Save(jacket, Gen + "/Materials/M_Villager_" + id + "_" + string.Join("", look.wear) + ".mat");
         body.sharedMesh = mesh;
         body.sharedMaterials = names.Select(n => n.EndsWith("Jacket") ? jacket : Use(n)).ToArray();
         body.quality = SkinQuality.Bone2;

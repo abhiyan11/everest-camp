@@ -374,6 +374,96 @@ public class NamcheVillager : MonoBehaviour
         }
     }
 
+    // ------------------------------------------------------------------ fists
+    float toughness = 3.4f, downAt = -1f, stillFor, nextSwing, swingAt;
+    NamcheFight.Move swing;
+    bool swung;
+    Vector3 shove;
+    public bool Fallen { get { return downAt >= 0f; } }
+
+    /// A fist, an elbow or a foot. Children are never hit. False when the blow does not count.
+    public bool Struck(Transform by, Vector3 d, float power, bool heavy)
+    {
+        if (Fallen || inside || me.role == Role.Child || rnd == null) return false;
+        d.y = 0f;
+        d.Normalize();
+        shove = d * (1.1f + power * 0.9f);
+        body.stagger = 1f;
+        swing = NamcheFight.Move.None;
+        toughness -= power * (Tough ? 0.62f : 1f);
+        anger += 0.5f;
+        if (keeper || sits) { startle = 1f; Scare(by.position, true); return true; }
+        if (toughness <= 0f || heavy && power > 2.8f) { KnockDown(d * (1.5f + power * 0.75f) + Vector3.up * (0.5f + power * 0.30f), Vector3.Cross(Vector3.up, d) * (1.2f + power * 0.5f)); return true; }
+        if (!Tough) Scare(by.position, true);
+        else { anger = Mathf.Max(anger, 1.15f); stopUntil = 0f; nextSwing = Mathf.Max(nextSwing, Time.time + 0.55f); if (NamcheTown.Main != null && !Talking) Speak(NamcheTown.Main.Pick("hurt", me.role.ToString(), me.Trait, rnd), false, 1.2f); }
+        return true;
+    }
+
+    void KnockDown(Vector3 v, Vector3 spin)
+    {
+        NamcheRagdoll r = body.Limp();
+        if (r == null) return;
+        downAt = Time.time;
+        stillFor = 0f;
+        toughness = 3.4f;
+        partner = null;
+        if (solid != null) { r.Ignore(new[] { solid }); solid.enabled = false; }
+        if (talkUse != null) talkUse.gameObject.SetActive(false);
+        body.guard = 0f;
+        body.strike = NamcheFight.Move.None;
+        r.Go(v, spin);
+        NamcheSounds.Play("Land", transform.position, 0.7f, 0.9f, 3f);
+        if (NamcheTown.Main != null) Speak(NamcheTown.Main.Pick("hurt", me.role.ToString(), me.Trait, rnd), false, 1.2f);
+    }
+
+    /// Lies there, then gets up where the body came to rest, and has had enough.
+    void Lie()
+    {
+        NamcheRagdoll r = body.ragdoll;
+        stillFor = r.Speed < 0.5f ? stillFor + Time.deltaTime : 0f;
+        float t = Time.time - downAt;
+        if (t < 2.2f || (stillFor < 0.8f && t < 7f)) return;
+        Vector3 p = r.Hips.position;
+        RaycastHit h;
+        if (Physics.Raycast(p + Vector3.up * 0.8f, Vector3.down, out h, 6f, NamchePlayer.SolidMask, QueryTriggerInteraction.Ignore)) p = h.point;
+        body.BlendFromHere();
+        r.Stop();
+        transform.position = p;
+        downAt = -1f;
+        speed = 0f;
+        shove = Vector3.zero;
+        if (solid != null) solid.enabled = true;
+        if (talkUse != null) talkUse.gameObject.SetActive(true);
+        anger = Tough ? 0.8f : 0.5f;
+        Scare(player.transform.position, true);
+    }
+
+    /// Blow for blow with the climber.
+    bool FightBack(float dt, float dist, float toward)
+    {
+        bool wants = Tough && anger > 1f && !player.Down && dist < 9f && act != Act.Flee;
+        body.guard = Mathf.MoveTowards(body.guard, wants && dist < 3.2f ? 0.9f : 0f, dt * 4f);
+        if (swing != NamcheFight.Move.None)
+        {
+            NamcheFight.Style s = NamcheFight.Of(swing);
+            swingAt += dt / (s.time * 1.25f);                                    // a little slower than the climber, so there is time to block
+            if (!swung && swingAt >= s.land) { swung = true; NamcheFight.Land(transform, swing, 0.75f, null); }
+            if (swingAt >= 1f) { swing = NamcheFight.Move.None; swingAt = 0f; }
+        }
+        else if (wants && dist < 1.25f && Time.time > nextSwing && body.stagger <= 0f && Mathf.Abs(Mathf.DeltaAngle(transform.eulerAngles.y, toward)) < 30f)
+        {
+            swing = (NamcheFight.Move)(1 + rnd.Next(rnd.NextDouble() < 0.2 ? 4 : 2));
+            swingAt = 0f;
+            swung = false;
+            nextSwing = Time.time + 1.1f + (float)rnd.NextDouble() * 1.4f;
+            NamcheFight.Sounds();
+            NamcheSounds.Play("Swing", transform.position + Vector3.up * 1.3f, 0.4f, 1.2f);
+        }
+        body.strike = swing;
+        body.strikeAt = swingAt;
+        return wants;
+    }
+
     /// Hit by a shot or a blade: a cry and away.
     public void Hit(Vector3 from) { Scare(from, true); }
 
@@ -461,6 +551,7 @@ public class NamcheVillager : MonoBehaviour
     {
         if (Time.timeScale == 0f) return;
         if (player == null) { player = FindAnyObjectByType<NamchePlayer>(); if (player == null) return; }
+        if (Fallen) { Lie(); return; }
         if (Time.time > check)
         {
             check = Time.time + 0.25f + Random.value * 0.1f;
@@ -541,10 +632,20 @@ public class NamcheVillager : MonoBehaviour
         lastPlayer = pp;
         anger = Mathf.MoveTowards(anger, 0f, dt * 0.02f);
         if (ride == null && flat && dist < 1.1f && pv > 4.2f && pv < 30f && Time.time > nextGrump) { anger += 0.35f; Grumble("bumped"); }
+        if (shove.sqrMagnitude > 0.01f)                                         // rocked back by a blow, sliding to a stop
+        {
+            Vector3 back = transform.position + shove * dt;
+            RaycastHit g;
+            if (!Physics.Raycast(transform.position + Vector3.up * 0.9f, shove.normalized, 0.45f, NamchePlayer.SolidMask, QueryTriggerInteraction.Ignore)
+                && Physics.Raycast(back + Vector3.up * 0.9f, Vector3.down, out g, 2f, NamchePlayer.SolidMask, QueryTriggerInteraction.Ignore)) transform.position = g.point;
+            shove = Vector3.MoveTowards(shove, Vector3.zero, dt * 7f);
+        }
+        bool fighting = flat && ride == null && FightBack(dt, dist, toward);
+        if (!fighting) { body.guard = Mathf.MoveTowards(body.guard, 0f, dt * 3f); body.strike = NamcheFight.Move.None; }
         if (anger > 0.45f && act != Act.Flee && flat && dist < 14f && ride == null)
         {
             Face(toward, dt, false);
-            Move(Tough && anger > 1f && dist > 1.7f ? pace * 1.25f : 0f, dt);
+            Move(Tough && anger > 1f && dist > (fighting ? 1.05f : 1.7f) ? pace * (fighting ? 1.7f : 1.25f) : 0f, dt);
             if (Time.time > nextGrump) Grumble(anger > 1f ? "angry_shout" : "angry");
             Pose(dt);
             return;

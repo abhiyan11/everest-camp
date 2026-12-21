@@ -157,6 +157,7 @@ public static partial class NamcheSetup
                 up[v + i] = new Vector3(f[n + i * 3], f[n + i * 3 + 1], f[n + i * 3 + 2]);
                 uv[v + i] = new Vector2(f[u + i * 2], f[u + i * 2 + 1]);
             }
+            if (p.mat.StartsWith("M_X_Flag_")) FlagPrint(at, up, uv, v, p.verts);
             for (int i = 0; i < t.Length; i++) t[i] += v;
             tris.Add(t);
             v += p.verts;

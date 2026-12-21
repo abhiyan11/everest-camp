@@ -24,6 +24,11 @@ public class NamcheBody : MonoBehaviour
     public bool extra;                                   // a villager: no ragdoll
     [HideInInspector] public float sit, greet, talk, look;   // villagers: on a bench, hands together, a hand that talks, and the head turned by this many degrees
     [HideInInspector] public float work, pray, shelter, carry, wave, startle;   // villagers: digging, praying hands, a hand over the head in rain, holding the basket straps, waving, a jump of fright
+    [HideInInspector] public float guard, salute, stagger;                  // fists up, a namaste before the fight, and rocked back by a blow (0 to 1)
+    [HideInInspector] public NamcheFight.Move strike;                       // the blow being thrown
+    [HideInInspector] public float strikeAt;                                // and how far it is, 0 to 1
+    [HideInInspector] public float vault;                                   // climbing over a wall: 0 to 1, 0 = not
+    [HideInInspector] public Vector3 vaultEdge;                             // the top of that wall, in the world
     [HideInInspector] public float aim, aimPitch, kick, slash, reload;   // weapon: 1 = at the shoulder, degrees down, recoil, the swing of the knife and the reloading from 0 to 1
     Transform gun;
     Vector3 fore;
@@ -289,6 +294,154 @@ public class NamcheBody : MonoBehaviour
         Fingers(Mathf.Lerp(Mathf.Lerp(0.35f, 0.62f, run * ground), 0.06f, Mathf.Max(swim, sink)));
         if (gun != null) Hold(w, run, stride);
         if (extra) Villager();
+        if (gun == null) Fight(w, stride);
+        if (vault > 0f) Climb();
+    }
+
+    // ------------------------------------------------------------------ fists
+
+    static readonly Vector3 GuardL = new Vector3(-0.115f, 0.15f, 0.37f), GuardR = new Vector3(0.13f, 0.11f, 0.27f);
+    float guarded, saluted;
+
+    /// Eases from a to b to c: a = guard, b = drawn back, c = landed, and home again. land: when it lands.
+    static Vector3 Path(Vector3 home, Vector3 back, Vector3 hit, float t, float land)
+    {
+        float draw = land * 0.45f;
+        if (t < draw) return Vector3.Lerp(home, back, Smooth(t / draw));
+        if (t < land) { float k = (t - draw) / (land - draw); return Vector3.Lerp(back, hit, k * k * (2f - k)); }      // speeds up into the blow
+        if (t < land + 0.10f) return hit;
+        return Vector3.Lerp(hit, home, Smooth((t - land - 0.10f) / (0.90f - land)));
+    }
+
+    /// How much of the blow the body is in: 0, slightly below 0 while drawing back, 1 when it lands, 0 again.
+    static float Drive(float t, float land) { return Path(Vector3.zero, Vector3.left * 0.3f, Vector3.right, t, land).x; }
+
+    /// Fists up, blows, a namaste before the fight and being rocked back. Laid over whatever the legs are doing.
+    void Fight(float w, float stride)
+    {
+        float dt = Time.deltaTime;
+        stagger = Mathf.MoveTowards(stagger, 0f, dt * 2.1f);
+        guarded = Mathf.Lerp(guarded, strike != NamcheFight.Move.None ? 1f : guard, Ease(strike != NamcheFight.Move.None ? 22f : 9f, dt));
+        saluted = Mathf.Lerp(saluted, salute, Ease(9f, dt));
+        if (guarded < 0.01f && saluted < 0.01f && stagger <= 0f) return;
+        Vector3 up = transform.up, right = transform.right;
+        float t = Mathf.Clamp01(strikeAt);
+        NamcheFight.Move m = strike;
+        float land = m != NamcheFight.Move.None ? NamcheFight.Of(m).land : 0.4f, drive = m != NamcheFight.Move.None ? Drive(t, land) : 0f;
+        bool leg = m >= NamcheFight.Move.Laat;
+
+        // the blow comes from the hips: the trunk winds up, then whips through
+        float turnBy = m == NamcheFight.Move.Mukka ? 16f : m == NamcheFight.Move.Ghussa ? -34f : m == NamcheFight.Move.Kuhino ? -52f : leg ? -14f : 0f;
+        float leanBy = (m == NamcheFight.Move.Laat ? -20f : m == NamcheFight.Move.UdneLaat ? -26f : 7f) * Mathf.Max(0f, drive);
+        float stance = 9f * guarded, rock = -26f * Smooth(stagger);
+        bone[Spine].rotation = Quaternion.AngleAxis(turnBy * 0.35f * drive + stance * 0.4f, up) * Quaternion.AngleAxis(leanBy * 0.5f + 5f * guarded + rock * 0.5f, right) * bone[Spine].rotation;
+        bone[Chest].rotation = Quaternion.AngleAxis(turnBy * 0.65f * drive + stance * 0.6f, up) * Quaternion.AngleAxis(leanBy * 0.5f + 4f * guarded + rock * 0.5f, right) * bone[Chest].rotation;
+        Quaternion eyes = Quaternion.AngleAxis(-(turnBy * drive + stance) * 0.9f, up) * Quaternion.AngleAxis(-leanBy * 0.7f - 4f * guarded + 13f * Smooth(saluted) + rock * 0.4f, right);      // the eyes stay on the other
+        bone[Head].rotation = eyes * bone[Head].rotation;
+
+        Vector3 c = transform.InverseTransformPoint(bone[Chest].position), sl = transform.InverseTransformPoint(bone[ArmL].position), sr = transform.InverseTransformPoint(bone[ArmR].position);
+        float bounce = Mathf.Sin((Time.time + idleOffset) * 5.2f) * 0.012f + Mathf.Sin(w * 2f) * 0.012f * stride;
+        Vector3 gl = c + GuardL + Vector3.up * bounce, gr = c + GuardR + Vector3.up * (bounce * 0.7f), l = gl, r = gr;
+        Vector3 poleL = new Vector3(-0.55f, -1f, -0.1f), poleR = new Vector3(0.55f, -1f, -0.1f), dirL = new Vector3(0.18f, 0.55f, 1f).normalized, dirR = new Vector3(-0.18f, 0.6f, 1f).normalized;
+        Vector3 backL = new Vector3(-0.8f, 0.6f, 0f).normalized, backR = new Vector3(0.8f, 0.6f, 0f).normalized;
+        float turned = Mathf.Clamp01(drive);
+        switch (m)
+        {
+            case NamcheFight.Move.Mukka:
+                l = Path(gl, gl + new Vector3(-0.02f, -0.03f, -0.10f), new Vector3(-0.02f, sl.y + 0.03f, sl.z + 0.56f), t, land);
+                r += new Vector3(-0.03f, 0.05f, -0.03f) * turned;
+                dirL = Vector3.Slerp(dirL, Vector3.forward, turned);
+                backL = Vector3.Slerp(backL, Vector3.up, turned);                                                                // the fist turns over as it lands
+                poleL = Vector3.Lerp(poleL, new Vector3(-1f, -0.35f, 0f), turned);
+                break;
+            case NamcheFight.Move.Ghussa:
+                r = Path(gr, gr + new Vector3(0.09f, -0.04f, -0.15f), new Vector3(0.01f, sr.y + 0.02f, sr.z + 0.57f), t, land);
+                l += new Vector3(0.02f, 0.05f, -0.13f) * turned;
+                dirR = Vector3.Slerp(dirR, Vector3.forward, turned);
+                backR = Vector3.Slerp(backR, Vector3.up, turned);
+                poleR = Vector3.Lerp(poleR, new Vector3(1f, -0.35f, 0f), turned);
+                break;
+            case NamcheFight.Move.Kuhino:                                                                                        // the elbow swings across with the fist at the chest
+                r = Path(gr, gr + new Vector3(0.14f, 0.02f, -0.14f), new Vector3(-0.17f, sr.y - 0.02f, sr.z + 0.15f), t, land);
+                l += new Vector3(-0.03f, 0.03f, -0.10f) * turned;
+                poleR = Vector3.Lerp(poleR, new Vector3(0.75f, 0.45f, 1.1f), turned);
+                dirR = Vector3.Slerp(dirR, new Vector3(-1f, 0f, 0.1f).normalized, turned);
+                backR = Vector3.Slerp(backR, Vector3.up, turned);
+                break;
+            case NamcheFight.Move.Laat: case NamcheFight.Move.UdneLaat:
+                l += new Vector3(-0.10f, -0.02f, 0.02f) * turned;
+                r += new Vector3(0.13f, -0.20f, -0.16f) * turned;                                                                // the arms balance the leg
+                break;
+        }
+        float g = Smooth(guarded);
+        if (g > 0.01f)
+        {
+            Move(ArmL, l, poleL, dirL, backL, g);
+            Move(ArmR, r, poleR, dirR, backR, g);
+            Fingers(Mathf.Lerp(0.4f, 1f, g));
+        }
+        if (leg && t > 0f)
+        {
+            Vector3 hip = transform.InverseTransformPoint(bone[LegR].position), foot = transform.InverseTransformPoint(bone[LegR + 2].position);
+            Vector3 knee = hip + new Vector3(0.01f, -0.36f, 0.24f), hit = hip + new Vector3(-0.06f, m == NamcheFight.Move.Laat ? 0.06f : -0.02f, 0.84f);      // chamber the knee, then snap
+            Vector3 to = Path(foot, knee, hit, t, land);
+            Reach(LegR, to, new Vector3(0.12f, 0.9f, 0.7f), Vector3.forward);
+            float flex = Mathf.Lerp(18f, -68f, Mathf.Clamp01(drive));                                                            // toes up, the heel leads
+            Foot(LegR, Mathf.Lerp(0f, flex, Smooth(Mathf.Min(t / 0.12f, (1f - t) / 0.2f))), 0f, 4f);
+            if (m == NamcheFight.Move.UdneLaat)                                                                                  // the other leg tucks under in the air
+            {
+                Vector3 h2 = transform.InverseTransformPoint(bone[LegL].position), f2 = transform.InverseTransformPoint(bone[LegL + 2].position);
+                Reach(LegL, Vector3.Lerp(f2, h2 + new Vector3(-0.05f, -0.42f, -0.16f), turned), new Vector3(-0.15f, 0f, 1f), Vector3.forward);
+                Foot(LegL, 40f * turned, 0f, -4f);
+            }
+        }
+        if (saluted > 0.01f)                                                                                                     // respect first: palms together
+            for (int i = 0; i < 2; i++) { float s = i == 0 ? -1f : 1f; Move(i == 0 ? ArmL : ArmR, c + new Vector3(s * 0.035f, 0.05f, 0.29f), new Vector3(s, -0.7f, 0f), new Vector3(0f, 1f, 0.12f).normalized, new Vector3(s, 0f, 0f), Smooth(saluted)); }
+        if (stagger > 0f)                                                                                                        // arms fly out to keep the balance
+        {
+            float k = Smooth(stagger) * 0.7f;
+            Move(ArmL, sl + new Vector3(-0.34f, -0.05f, 0.22f), new Vector3(-0.4f, -1f, -0.4f), new Vector3(-0.5f, 0.4f, 1f).normalized, Vector3.up, k);
+            Move(ArmR, sr + new Vector3(0.34f, -0.05f, 0.22f), new Vector3(0.4f, -1f, -0.4f), new Vector3(0.5f, 0.4f, 1f).normalized, Vector3.up, k);
+        }
+    }
+
+    /// Over a wall: both hands on its top, one knee up and across, then the legs swing through.
+    void Climb()
+    {
+        float t = vault, hold = Smooth(t / 0.16f) * (1f - Smooth((t - 0.62f) / 0.24f)), over = Mathf.Sin(Mathf.Clamp01((t - 0.12f) / 0.80f) * Mathf.PI);
+        Vector3 right = transform.right, edge = transform.InverseTransformPoint(vaultEdge);
+        bone[Spine].rotation = Quaternion.AngleAxis(24f * over, right) * bone[Spine].rotation;
+        bone[Chest].rotation = Quaternion.AngleAxis(16f * over, right) * bone[Chest].rotation;
+        bone[Head].rotation = Quaternion.AngleAxis(-22f * over, right) * bone[Head].rotation;
+        for (int i = 0; i < 2; i++)
+        {
+            float s = i == 0 ? -1f : 1f;
+            Move(i == 0 ? ArmL : ArmR, edge + new Vector3(s * 0.20f, 0.07f, 0.02f), new Vector3(s * 0.8f, 0.2f, -0.9f), new Vector3(-s * 0.15f, -0.1f, 1f).normalized, Vector3.up, hold);
+            int leg = i == 0 ? LegL : LegR;
+            float lift = Mathf.Sin(Mathf.Clamp01((t - (i == 0 ? 0.24f : 0.08f)) / 0.62f) * Mathf.PI);                             // the right leg goes first
+            Vector3 hip = transform.InverseTransformPoint(bone[leg].position), foot = transform.InverseTransformPoint(bone[leg + 2].position);
+            Reach(leg, Vector3.Lerp(foot, hip + new Vector3(s * 0.12f, -0.34f, i == 0 ? 0.10f : 0.34f), Smooth(lift)), new Vector3(s * 0.35f, 0.2f, 1f), Vector3.forward);
+            Foot(leg, 26f * lift, 0f, s * 6f);
+        }
+        Fingers(0.2f);
+    }
+
+    // ------------------------------------------------------------------ falling down
+
+    /// Villagers get their joints only when somebody knocks them down. The joints are measured in the T-pose, so stand in it for a moment.
+    public NamcheRagdoll Limp()
+    {
+        if (ragdoll != null || !ready) return ragdoll;
+        Quaternion[] was = new Quaternion[bone.Length];
+        for (int i = 0; i < bone.Length; i++) was[i] = bone[i].rotation;
+        Vector3 hips = bone[Hips].position;
+        bone[Hips].position = transform.TransformPoint(restPos[Hips]);
+        for (int i = 0; i < bone.Length; i++) Turn(i, Quaternion.identity);
+        ragdoll = gameObject.AddComponent<NamcheRagdoll>();
+        ragdoll.Build(n => bone[System.Array.IndexOf(Names, n)]);
+        bone[Hips].position = hips;
+        for (int i = 0; i < bone.Length; i++) bone[i].rotation = was[i];
+        return ragdoll;
     }
 
     /// What villagers add to standing and walking: sitting, a namaste, talking hands and a look at the climber.
