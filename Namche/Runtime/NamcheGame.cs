@@ -48,6 +48,22 @@ public class NamcheGame : MonoBehaviour
 
     void Awake() { Main = this; }
 
+    static int GraphicsMemory()
+    {
+        int mem = SystemInfo.graphicsMemorySize;
+        string gpu = SystemInfo.graphicsDeviceName;                 // graphics built into the processor report shared memory, so do not trust their size
+        if (gpu.Contains("Intel") && !gpu.Contains("Arc") || gpu.Contains("Radeon(TM) Graphics") || gpu.Contains("Vega")) mem = Mathf.Min(mem, 2000);
+        return mem;
+    }
+
+    /// Must be on before the map loads: otherwise every 8K picture is first read in full and memory runs out.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    static void StreamTextures()
+    {
+        QualitySettings.streamingMipmapsActive = true;
+        QualitySettings.streamingMipmapsMemoryBudget = Mathf.Clamp(GraphicsMemory() * 0.6f, 500f, 3000f);
+    }
+
     void Start()
     {
         urp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
@@ -64,11 +80,8 @@ public class NamcheGame : MonoBehaviour
         QualitySettings.anisotropicFiltering = AnisotropicFiltering.ForceEnable;     // ground stays sharp at a low angle
         if (urp != null) { urp.fsrOverrideSharpness = true; urp.fsrSharpness = 1f; }
         Time.maximumDeltaTime = 0.1f;
-        QualitySettings.streamingMipmapsActive = true;
-        int mem = SystemInfo.graphicsMemorySize;
-        string gpu = SystemInfo.graphicsDeviceName;                 // graphics built into the processor report shared memory, so do not trust their size
-        if (gpu.Contains("Intel") && !gpu.Contains("Arc") || gpu.Contains("Radeon(TM) Graphics") || gpu.Contains("Vega")) mem = Mathf.Min(mem, 2000);
-        QualitySettings.streamingMipmapsMemoryBudget = Mathf.Clamp(mem * 0.6f, 500f, 3000f);
+        StreamTextures();
+        int mem = GraphicsMemory();
         first = mem < 1500 ? Level.Low : mem < 5000 ? Level.Medium : mem < 9000 ? Level.High : Level.Ultra;
         if (automatic) level = first;
         if (NamcheSettings.Quality > 0) UseSettings(); else Apply();
