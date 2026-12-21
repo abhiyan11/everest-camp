@@ -183,7 +183,7 @@ public static partial class NamcheSetup
         Material stone = Surf("M_Air_Stone", "StoneWall", 0.42f, 1.3f), rubble = Surf("M_Air_Rubble", HasTex("T_Rubble_D") ? "Rubble" : "StoneWall", 0.36f, 1.4f), plaster = Surf("M_Air_Plaster", "Plaster", 0.4f);
         Material wood = Surf("M_Air_Wood", "Wood", 0.6f), dark = Surf("M_Air_DarkWood", "DarkWood", 0.6f), blue = Surf("M_Air_BlueWood", "BlueWood", 0.6f), red = Surf("M_Air_RedWood", "RedWood", 0.6f);
         Material tin = Surf("M_Air_TinBlue", "MetalBlue", 0.45f, 1.2f), tinRed = Surf("M_Air_TinRed", "MetalRust", 0.45f, 1.2f, new Color(1f, 0.55f, 0.46f)), iron = Surf("M_Air_Iron", HasTex("T_TinNew_D") ? "TinNew" : "MetalRust", 0.45f, 1.2f);
-        Material concrete = Surf("M_Air_Concrete", HasTex("T_Apron_D") ? "Apron" : "Plaster", 0.22f), black = Surf("M_Air_BlackPlaster", "PlasterBlack", 0.5f);
+        Material concrete = Surf("M_Air_Concrete", HasTex("T_Apron_D") ? "Apron" : "Plaster", 0.22f, 1f, new Color(2.1f, 2.05f, 1.95f)), black = Surf("M_Air_BlackPlaster", "PlasterBlack", 0.5f);
         Material steel = Paint("M_Air_Metal", new Color(0.56f, 0.57f, 0.60f), 0.9f, 0.62f), yellow = Paint("M_Air_YellowSteel", new Color(0.80f, 0.56f, 0.07f), 0.1f, 0.45f);
         Material glass = Paint("M_Air_Pane", new Color(0.55f, 0.66f, 0.70f, 0.24f), 0f, 0.97f, false, default, true), tint = Paint("M_Air_CabGlass", new Color(0.10f, 0.20f, 0.22f, 0.55f), 0f, 0.97f, false, default, true, true);
         Material paint = Decal("M_Air_RoadPaint", "T_RoadPaint_D"), rubber = Decal("M_Air_TyreMarks", "T_TyreMarks_D"), amber = Decal("M_Air_RoadYellow", "T_RoadPaint_D");
@@ -193,7 +193,7 @@ public static partial class NamcheSetup
 
         // ---------------------------------------------------------------- the runway: real asphalt, worn paint, rubber where the wheels touch
         Transform way = air.Cast<Transform>().FirstOrDefault(t => t.name.StartsWith("Air_Runway")), pad = air.Cast<Transform>().FirstOrDefault(t => t.name.StartsWith("Air_Apron"));
-        Material runway = Surf("M_Air_Runway", "Asphalt", 1.3f, 1.1f, new Color(0.82f, 0.82f, 0.84f)), apron = Surf("M_Air_ApronFloor", "Apron", 1.25f);
+        Material runway = Surf("M_Air_Runway", "Asphalt", 1.3f, 1.1f, new Color(0.92f, 0.90f, 0.86f)), apron = Surf("M_Air_ApronFloor", "Apron", 1.25f, 1f, new Color(2.1f, 2.05f, 1.95f));
         Material none = Paint("M_Air_None", new Color(1f, 1f, 1f, 0f), 0f, 0f, false, default, true);
         if (way != null) { MeshRenderer r = way.GetComponent<MeshRenderer>(); r.sharedMaterials = r.sharedMaterials.Select(m => m.name == "M_X_Asphalt" ? runway : m.name == "M_White" ? none : m).ToArray(); }
         if (pad != null) pad.GetComponent<MeshRenderer>().sharedMaterial = apron;

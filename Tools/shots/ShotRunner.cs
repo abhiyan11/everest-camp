@@ -60,9 +60,16 @@ public class ShotRunner : MonoBehaviour
                 n++;
                 if (act == "punch" && n > 40) NamcheArms.ScriptFire = n % 6 == 0;
                 if (act == "jump") NamcheInput.ScriptJump = n > 45 && n < 60;
-                bool keep = act != "" && n > 60 && n % 8 == 0 && saved < 5;
+                bool keep = act != "" && n > (act == "punch" ? 56 : 46) && n % (act == "punch" ? 5 : 4) == 0 && saved < 10;
                 doing = () =>
                 {
+                    if (act != "")                                         // seen from his left front, not from behind
+                    {
+                        Transform b = g.player.transform;
+                        Vector3 eye = b.position + b.rotation * new Vector3(-2.3f, 1.35f, 1.3f);
+                        cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(b.position + Vector3.up * 1.0f + b.forward * 0.25f - eye));
+                        cam.fieldOfView = 50f;
+                    }
                     if (!own) { cam.transform.SetPositionAndRotation(new Vector3(x, y, z), Quaternion.Euler(F(5), F(4), 0)); cam.fieldOfView = F(6); }
                     cam.targetTexture = ldr;
                     cam.Render();

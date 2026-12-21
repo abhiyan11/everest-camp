@@ -98,7 +98,7 @@ public static partial class NamcheSetup
         Skin(M("M_X_Paving"), "Flagstone", 0.42f, 1.4f);
         Skin(M("M_X_Verge"), "Trail", 0.4f, 1.2f);
         Skin(M("M_X_Soil"), "Trail", 0.5f, 1.2f, false, new Color(0.62f, 0.47f, 0.36f));
-        Skin(M("M_X_Boulder"), "RockSkin", 0.9f, 1.5f, false, new Color(1.12f, 1.08f, 1.02f));
+        Skin(M("M_X_Boulder"), "RockSkin", 0.62f, 1.6f, false, new Color(1.30f, 1.26f, 1.20f));
         foreach (string n in mats.Keys.Where(k => k.StartsWith("M_X_Cloth_")).ToArray()) Skin(mats[n], "Denim", 3f, 0.7f, true);
         foreach (string n in new[] { "M_X_Paint_Red", "M_X_Paint_Yellow", "M_X_Paint_Orange", "M_X_Paint_Green" }) Skin(M(n), "PlasterWorn", 0.6f, 0.5f, true);
         foreach (string n in new[] { "Blue", "White", "Red", "Green", "Yellow" })
@@ -180,7 +180,7 @@ public static partial class NamcheSetup
         {
             Vector3 p = v[i];
             float chip = Mathf.Abs(Rough3(p * 2.9f));                                                       // creases where the stone split
-            v[i] += nrm[i] * (amount * (0.035f + 0.050f * Rough3(p * 4.3f) - 0.045f * Mathf.Exp(-chip * 9f) + 0.016f * Rough3(p * 13f) + 0.007f * Rough3(p * 31f)));
+            v[i] += nrm[i] * (amount * (0.040f + 0.075f * Rough3(p * 2.6f) + 0.045f * Rough3(p * 6.1f) - 0.040f * Mathf.Exp(-chip * 9f) + 0.016f * Rough3(p * 13f) + 0.007f * Rough3(p * 31f)));
         }
         nrm = Normals(v, t);
         // stone runs on across the faces: each triangle takes its picture from the side it looks to

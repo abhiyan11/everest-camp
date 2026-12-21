@@ -276,7 +276,7 @@ public static partial class NamcheSetup
                 m = new Material(Shader.Find("Namche/Foliage"));
                 m.enableInstancing = true;
                 m.SetTexture("_BaseMap", Tex(d.albedo));
-                m.SetColor("_BaseColor", flags ? Color.white : far ? new Color(0.66f, 0.74f, 0.70f, 1f) : ground ? new Color(0.95f, 0.95f, 0.95f, 1f) : new Color(0.82f, 0.92f, 0.84f, 1f));
+                m.SetColor("_BaseColor", flags ? Color.white : far ? new Color(0.66f, 0.74f, 0.70f, 1f) : ground ? new Color(0.95f, 0.95f, 0.95f, 1f) : new Color(0.60f, 0.64f, 0.56f, 1f));                  // the green of high firs, not of a lawn
                 m.SetFloat("_Cutoff", flags ? 0f : 0.35f);
                 m.SetFloat("_Bend", Has(d.name, "Shrub") ? 0.10f : ground ? 0.28f : 0f);
                 m.SetFloat("_Flutter", flags ? 0.035f : far ? 0f : ground ? 0.006f : 0.022f);
@@ -285,7 +285,7 @@ public static partial class NamcheSetup
                 bool fir = Has(d.name, "Fir_", "Larch_", "Sapling_");
                 m.SetFloat("_Tree", !fir ? 0f : far ? 2f : Has(d.name, "Sapling") ? 0f : 1f);
                 m.SetFloat("_Fall", Has(d.name, "Larch") ? 1f : 0f);
-                if (Has(d.name, "Larch")) m.SetColor("_BaseColor", far ? new Color(0.92f, 0.86f, 0.80f, 1f) : new Color(1.0f, 0.92f, 0.84f, 1f));
+                if (Has(d.name, "Larch")) m.SetColor("_BaseColor", far ? new Color(0.92f, 0.86f, 0.80f, 1f) : new Color(0.86f, 0.76f, 0.66f, 1f));
             }
             all[d.name] = Save(m, Gen + "/Materials/" + d.name + ".mat");
         }

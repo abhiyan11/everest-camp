@@ -665,7 +665,7 @@ public static partial class NamcheSetup
         GameObject wallPrefab = ExtraPrefab("Bld_ManiWall");
         Physics.SyncTransforms();
         Vector3[][] routes = ExtraRoutes();
-        int flags = 0, piles = 0, walls = 0;
+        int flags = 0, piles = 0, walls = 0, wild = 0;
         for (int ri = 0; ri < routes.Length; ri++)
         {
             Vector3[] r = routes[ri];
@@ -699,6 +699,13 @@ public static partial class NamcheSetup
                     Vector3 at = OnLand(p + side * s * 3.3f);
                     if (Clear(at, 1.0f)) { ManiPile(life, at - Vector3.up * 0.15f, Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, ri * 777 + i); piles++; }
                 }
+                if (i % 4 == 2 && wild < 140)                                                // scanned boulders, roots and fallen branches beside the way
+                {
+                    int pick = (ri * 7 + i) % 5;
+                    float s = (ri + i / 4) % 2 == 0 ? 1f : -1f;
+                    Vector3 at = OnLand(p + side * (s * (4.6f + (ri * 13 + i * 5) % 7 * 0.6f)));
+                    if (Clear(at, 0.8f) && Set(life, new[] { "namaqualand_boulder_02", "namaqualand_rocks_01", "pine_roots", "namaqualand_boulder_03", "dry_branches_medium_01" }[pick], at - Vector3.up * 0.06f, (ri * 53 + i * 97) % 360, 0.8f + (i * 3 % 5) * 0.12f, 0f, null, false) != null) wild++;
+                }
                 if (run >= nextWall && walls < 24 && wallPrefab != null)
                 {
                     nextWall = run + 650f + (ri * 37 + i * 7) % 300;
@@ -714,7 +721,10 @@ public static partial class NamcheSetup
                 }
             }
         }
-        Debug.Log("[Namche] trails: " + flags + " prayer flag lines, " + piles + " mani stone piles, " + walls + " mani walls.");
+        int pot = 0;
+        foreach (XSpot tap in ExtraSpots("tap"))                                                 // pots and buckets waiting at the water taps
+            for (int i = 0; i < 6; i++) Set(life, new[] { "brass_pot_01", "wooden_bucket_01", "plastic_jerrycan" }[i % 3], tap.At + Quaternion.Euler(0f, 20f + i * 27f, 0f) * Vector3.forward * (1.5f + i % 2 * 0.4f), pot++ * 71f, 1f, 3f);
+        Debug.Log("[Namche] trails: " + wild + " scanned rocks and roots; "  + flags + " prayer flag lines, " + piles + " mani stone piles, " + walls + " mani walls.");
     }
 
     // ------------------------------------------------------------------ the airstrip
