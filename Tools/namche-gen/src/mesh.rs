@@ -50,6 +50,28 @@ impl Item {
         for i in 1..w.len() as i32 - 1 { part.tri.extend([base, base + i, base + i + 1]); }   // front = cross(p1 - p0, p2 - p0), as Unity's RecalculateNormals
     }
 
+    /// One triangle with UVs projected from the box side its normal points to, so stone and plaster run on across faces.
+    pub fn tri_box(&mut self, mat: &str, a: V3, b: V3, c: V3, tile: f32) {
+        let n = norm(cross(sub(b, a), sub(c, a)));
+        let w: Vec<V3> = [a, b, c].iter().map(|p| self.place(*p)).collect();
+        let wn = norm(cross(sub(w[1], w[0]), sub(w[2], w[0])));
+        let part = self.parts.entry(mat.into()).or_default();
+        let base = part.pos.len() as i32;
+        for (p, l) in w.iter().zip([a, b, c]) {
+            part.pos.push(*p);
+            part.nrm.push(wn);
+            let uv = if n[1].abs() >= n[0].abs() && n[1].abs() >= n[2].abs() { [l[0], l[2]] } else if n[0].abs() >= n[2].abs() { [l[2], l[1]] } else { [l[0], l[1]] };
+            part.uv.push([uv[0] / tile, uv[1] / tile]);
+        }
+        part.tri.extend([base, base + 1, base + 2]);
+    }
+
+    /// Rounds the shading of the last triangle: its corners lean towards the directions `d` (item space).
+    pub fn soften(&mut self, mat: &str, d: [V3; 3], k: f32) {
+        let r = d.map(|v| norm(self.rot(v)));
+        if let Some(p) = self.parts.get_mut(mat) { let n = p.nrm.len(); for i in 0..3 { p.nrm[n - 3 + i] = norm(add(mul(p.nrm[n - 3 + i], 1.0 - k), mul(r[i], k))); } }
+    }
+
     /// A flat polygon turned so its front faces `toward` (local space).
     pub fn face(&mut self, mat: &str, pts: &[V3], tile: f32, toward: V3) {
         let n = cross(sub(pts[1], pts[0]), sub(pts[2], pts[0]));
@@ -159,10 +181,11 @@ impl Item {
 
 /// An RFile: items in JSON, their meshes in one binary file.
 #[derive(Default)]
-pub struct Out { items: Vec<Value>, bin: Vec<u8> }
+pub struct Out { items: Vec<Value>, bin: Vec<u8>, pub skip: std::collections::HashSet<String> }
 
 impl Out {
     pub fn push(&mut self, it: Item) {
+        if self.skip.contains(&it.name) { return; }                   // a hand-modelled version already took this name
         let offset = self.bin.len();
         let mut parts = vec![];
         for (mat, p) in &it.parts {

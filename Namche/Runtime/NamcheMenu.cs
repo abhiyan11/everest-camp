@@ -277,7 +277,7 @@ public class NamcheMenu : MonoBehaviour
         }
         else
         {
-            about.text = "<color=#FFC24D>ON FOOT</color>\nW A S D  walk      SHIFT  run      SPACE  jump      E  get on or in, open doors, use\nX  next weapon      LEFT MOUSE  shoot      RIGHT MOUSE  aim      R  reload\n<color=#FFC24D>VEHICLES</color>\nW S  gas and brake      A D  steer      SPACE  handbrake      E  get out, or jump out at speed (it hurts)\nF  lights      B  horn      R  repair\n<color=#FFC24D>WORLD</color>\nM  map      1 - 8  travel      H  show keys      G  quality\n<color=#FFC24D>GAMEPAD</color>\nsticks  move and look      triggers  gas and brake      Y  get on";
+            about.text = "<color=#FFC24D>ON FOOT</color>\nW A S D  walk      SHIFT  run      SPACE  jump      E  get on or in, open doors, use\nX  next weapon      LEFT MOUSE  shoot      RIGHT MOUSE  aim      R  reload\nBARE HANDS   LEFT MOUSE  mukka, ghussa, kuhino, laat (in the air: udne laat)      RIGHT MOUSE  block      SPACE at a wall  climb over\n<color=#FFC24D>VEHICLES</color>\nW S  gas and brake      A D  steer      SPACE  handbrake      E  get out, or jump out at speed (it hurts)\nF  lights      B  horn      R  repair\n<color=#FFC24D>WORLD</color>\nM  map      1 - 8  travel      H  show keys      G  quality\n<color=#FFC24D>GAMEPAD</color>\nsticks  move and look      triggers  gas and brake      Y  get on";
             Row("BACK", new Rect(112, 800, 300, 62), Home);
         }
     }

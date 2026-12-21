@@ -196,6 +196,19 @@ public static partial class NamcheSetup
 
     static Material[] PlaneMaterials()
     {
+        Material[] all = PlanePaints();
+        for (int i = 0; i < 3; i++)                                                        // riveted panels, seams and grime under every paint
+        {
+            Color c = all[i].GetColor("_BaseColor");
+            if (all[i].GetTexture("_BaseMap") != null) continue;
+            Skin(all[i], "AirSkin", 1f, 0.8f, false, c);
+            all[i].SetTextureScale("_BaseMap", new Vector2(1f, 1f / 3f));
+        }
+        return all;
+    }
+
+    static Material[] PlanePaints()
+    {
         return new[]
         {
             Paint("M_Air_White", new Color(0.92f, 0.92f, 0.90f), 0.05f, 0.74f),
@@ -208,6 +221,7 @@ public static partial class NamcheSetup
             Paint("M_Air_Tip", new Color(0.92f, 0.70f, 0.10f), 0f, 0.5f),
             Paint("M_Air_NavRed", new Color(0.5f, 0.02f, 0.02f), 0f, 0.9f, true, new Color(3f, 0.1f, 0.08f)),
             Paint("M_Air_NavGreen", new Color(0.02f, 0.5f, 0.1f), 0f, 0.9f, true, new Color(0.1f, 3f, 0.4f)),
+            Decal("M_Air_Livery", "T_Decal_Livery_D", 0.6f), Decal("M_Air_Reg", "T_Decal_Reg_D", 0.6f),
         };
     }
 
@@ -215,7 +229,7 @@ public static partial class NamcheSetup
     /// two turboprops slung under it, fixed gear and a tall swept fin with a white peak on red.
     static Mesh Airframe()
     {
-        Loft L = new Loft(10);
+        Loft L = new Loft(12);
         const float CY = 1.92f;
         float[,] st =
         {
@@ -253,6 +267,33 @@ public static partial class NamcheSetup
             return AW;
         }, true, true, AW);
 
+        // the name along both sides and the registration by the tail, laid on the curve of the hull
+        void Print(int sub, float side, float z0, float z1, float v0, float v1)
+        {
+            const int A = 24, B = 5;
+            int first = L.v.Count;
+            for (int i = 0; i <= A; i++)
+                for (int j = 0; j <= B; j++)
+                {
+                    float z = Mathf.Lerp(z0, z1, i / (float)A), v = Mathf.Lerp(v0, v1, j / (float)B), rx = 0.86f, sharp = 2.9f;
+                    for (int r = 0; r < st.GetLength(0) - 1; r++) if (z <= st[r, 0] && z >= st[r + 1, 0]) { float t = Mathf.InverseLerp(st[r, 0], st[r + 1, 0], z); rx = Mathf.Lerp(st[r, 2], st[r + 1, 2], t); sharp = Mathf.Lerp(st[r, 4], st[r + 1, 4], t); }
+                    float[] s = At(z);
+                    L.v.Add(new Vector3(side * (rx * Mathf.Pow(1f - Mathf.Pow(Mathf.Abs(v), sharp), 1f / sharp) + 0.006f), s[0] + v * s[1], z));
+                    L.uv.Add(new Vector2(i / (float)A, j / (float)B));
+                }
+            for (int i = 0; i < A; i++)
+                for (int j = 0; j < B; j++)
+                {
+                    int a = first + i * (B + 1) + j, b = a + B + 1;
+                    Vector3 n = Vector3.Cross(L.v[b] - L.v[a], L.v[a + 1] - L.v[a]);
+                    L.tris[sub].AddRange(n.x * side > 0f ? new[] { a, b, a + 1, a + 1, b, b + 1 } : new[] { a, a + 1, b, a + 1, b + 1, b });
+                }
+        }
+        Print(10, 1f, -3.9f, 2.9f, 0.42f, 0.86f);                                          // read from outside: on the right side the nose is to the right
+        Print(10, -1f, 2.9f, -3.9f, 0.42f, 0.86f);
+        Print(11, 1f, -7.4f, -5.7f, 0.10f, 0.72f);
+        Print(11, -1f, -5.7f, -7.4f, 0.10f, 0.72f);
+
         // cabin windows, cockpit side windows and the doors' seams
         for (int k = 0; k < 7; k++)
             foreach (float s in new[] { -1f, 1f })
@@ -279,6 +320,22 @@ public static partial class NamcheSetup
             wing.Add(Airfoil(new Vector3(x, wy, lead - (2.0f - chord) * 0.2f), Vector3.back, Vector3.up, chord, 0.15f, 22));
         }
         L.Rings(wing, p => p.z > lead - 0.2f && Mathf.Abs(p.x) > 3.7f ? AK : AW, true, true, AW);
+        // flaps, ailerons, hinge fairings, landing lights, aerials and probes
+        foreach (float s in new[] { -1f, 1f })
+        {
+            foreach (var g in new[] { (1.1f, 5.6f), (5.7f, 9.3f) })
+            {
+                L.Box(AK, new Vector3(s * (g.Item1 + g.Item2) / 2f, wy + 0.105f, -0.02f), new Vector3(g.Item2 - g.Item1, 0.006f, 0.022f), Quaternion.identity);
+                foreach (float e in new[] { g.Item1, g.Item2 }) L.Box(AK, new Vector3(s * e, wy + 0.06f, -0.18f), new Vector3(0.018f, 0.06f, 0.34f), Quaternion.Euler(-9f, 0f, 0f));
+                for (int i = 0; i < 3; i++) L.Box(AW, new Vector3(s * Mathf.Lerp(g.Item1 + 0.4f, g.Item2 - 0.4f, i / 2f), wy - 0.07f, -0.05f), new Vector3(0.05f, 0.14f, 0.55f), Quaternion.identity);
+            }
+            L.Box(AG, new Vector3(s * 7.4f, wy + 0.01f, lead + 0.005f), new Vector3(0.42f, 0.13f, 0.05f), Quaternion.identity);
+            for (int i = 0; i < 4; i++) L.Tube(AK, new Vector3(s * (8.0f + i * 0.45f), wy + 0.02f, -0.34f), new Vector3(s * (8.0f + i * 0.45f), wy + 0.02f, -0.52f), 0.005f, 0.003f, 4);
+            L.Tube(AS, new Vector3(s * 0.52f, 1.70f, 5.75f), new Vector3(s * 0.62f, 1.66f, 6.05f), 0.014f, 0.010f, 6);
+        }
+        L.Box(AW, new Vector3(0f, 3.02f, 2.6f), new Vector3(0.03f, 0.34f, 0.22f), Quaternion.Euler(-18f, 0f, 0f));
+        L.Box(AK, new Vector3(0f, 1.0f, -1.8f), new Vector3(0.03f, 0.22f, 0.20f), Quaternion.Euler(18f, 0f, 0f));
+        L.Tube(AK, new Vector3(0f, 2.95f, 1.9f), new Vector3(0f, 4.95f, -8.1f), 0.006f, 0.006f, 4);
         L.Box(ANR, new Vector3(-10.0f, wy + 0.02f, lead - 0.4f), new Vector3(0.1f, 0.08f, 0.16f), Quaternion.identity);
         L.Box(ANG, new Vector3(10.0f, wy + 0.02f, lead - 0.4f), new Vector3(0.1f, 0.08f, 0.16f), Quaternion.identity);
         foreach (float s in new[] { -1f, 1f })
@@ -352,7 +409,7 @@ public static partial class NamcheSetup
     /// Three blades with yellow tips around a pointed spinner, centred on the hub so it can turn about Z.
     static Mesh Propeller()
     {
-        Loft L = new Loft(10);
+        Loft L = new Loft(12);
         List<Vector3[]> cone = new List<Vector3[]>();
         foreach (var s in new[] { (0f, 0.2f), (0.18f, 0.18f), (0.34f, 0.11f), (0.46f, 0.02f) })
         {
@@ -364,11 +421,15 @@ public static partial class NamcheSetup
         for (int b = 0; b < 3; b++)
         {
             Quaternion q = Quaternion.Euler(0, 0, b * 120f);
-            for (int i = 0; i < 6; i++)
+            List<Vector3[]> blade = new List<Vector3[]>();                                 // a real twisted blade, round at the root and thin at the tip
+            for (int i = 0; i <= 12; i++)
             {
-                float r0 = 0.16f + i * 0.2f, r1 = r0 + 0.2f, mid = (r0 + r1) * 0.5f, chord = Mathf.Lerp(0.24f, 0.14f, mid / 1.36f), twist = Mathf.Lerp(38f, 12f, mid / 1.36f);
-                L.Box(i == 5 ? AY : AK, q * new Vector3(0f, mid, 0.05f), new Vector3(chord, r1 - r0 + 0.01f, 0.035f), q * Quaternion.Euler(0, twist, 0));
+                float u = i / 12f, r = Mathf.Lerp(0.14f, 1.36f, u), chord = Mathf.Lerp(0.10f, 0.25f, Mathf.Clamp01(u * 3f)) * Mathf.Sqrt(Mathf.Clamp01(1.03f - Mathf.Pow(u, 7f))), thick = Mathf.Lerp(0.09f, 0.012f, Mathf.Sqrt(u)), twist = Mathf.Lerp(52f, 14f, Mathf.Sqrt(u));
+                Vector3[] ring = new Vector3[14];
+                for (int k = 0; k < 14; k++) { float t = k * Mathf.PI * 2f / 14; ring[k] = q * (Quaternion.Euler(0f, twist, 0f) * new Vector3(Mathf.Cos(t) * chord / 2f, 0f, Mathf.Sin(t) * thick / 2f) + new Vector3(0f, r, 0.05f)); }
+                blade.Add(ring);
             }
+            L.Rings(blade, p => new Vector2(p.x, p.y).magnitude > 1.2f ? AY : AK, false, true, AY);
         }
         return L.Make("Propeller");
     }
@@ -431,6 +492,7 @@ public static partial class NamcheSetup
         Material strobeMat = Paint("M_Air_Strobe", new Color(0.85f, 0.85f, 0.85f), 0f, 0.9f, true, Color.black);
         a.beacon = Lamp(look, "Beacon", new Vector3(0f, 5.22f, -8.25f), beaconMat);
         a.strobes = new Renderer[] { Lamp(look, "Strobe", new Vector3(-10.02f, 2.86f, 1.0f), strobeMat), Lamp(look, "Strobe", new Vector3(10.02f, 2.86f, 1.0f), strobeMat) };
+        a.body = look;
         a.props = hubs.ToArray();
         a.blades = blades.ToArray();
         a.discs = discs.ToArray();
@@ -488,7 +550,14 @@ public static partial class NamcheSetup
             Vector3 top = Along(t), dir = (Along(t + 0.01f) - Along(t - 0.01f)).normalized;
             Vector3 hang = Quaternion.AngleAxis((float)rnd.NextDouble() * 24f - 12f, dir) * Vector3.down;
             Vector3 w = dir * 0.16f, h = hang * (0.34f + (float)rnd.NextDouble() * 0.04f);
-            L.Quad(2 + i % 5, top - w, top + w, top + w + h, top - w + h);
+            for (int y = 0; y < 5; y++)                                                      // fine enough to ripple
+                for (int x = 0; x < 2; x++)
+                {
+                    Vector3 P(int px, int py) { return top - w + w * px + h * (py / 5f); }
+                    int first = L.v.Count;
+                    L.Quad(2 + i % 5, P(x, y), P(x + 1, y), P(x + 1, y + 1), P(x, y + 1));
+                    for (int q = 0; q < 4; q++) L.uv[first + q] = new Vector2((x + (q == 1 || q == 2 ? 1 : 0)) / 2f, 1f - (y + (q > 1 ? 1 : 0)) / 5f);
+                }
         }
         if (poles > 0)
             foreach (Vector3 p in poles > 1 ? new[] { a, b } : new[] { b })
@@ -512,6 +581,20 @@ public static partial class NamcheSetup
         return g;
     }
 
+    /// Slate carved with Om Mani Padme Hum, the letters painted white.
+    static Material Mani()
+    {
+        Material m = Paint("M_Mani", Color.white, 0f, 0.22f);
+        if (m.GetTexture("_BaseMap") != null || !HasTex("T_ManiCarved_D")) return m;
+        m.SetTexture("_BaseMap", Tex("T_ManiCarved_D"));
+        m.SetTexture("_BumpMap", Tex("T_ManiCarved_N"));
+        m.SetFloat("_BumpScale", 1.6f);
+        m.EnableKeyword("_NORMALMAP");
+        m.SetTextureScale("_BaseMap", new Vector2(1.9f, 1.9f));
+        EditorUtility.SetDirty(m);
+        return m;
+    }
+
     /// A pile of mani stones by the trail: a dry-stone base, flat slabs leaned on it and white stones on top.
     static GameObject ManiPile(Transform parent, Vector3 at, float heading, int seed)
     {
@@ -531,7 +614,7 @@ public static partial class NamcheSetup
         g.transform.SetParent(parent, false);
         g.transform.SetPositionAndRotation(at, Quaternion.Euler(0, heading, 0));
         g.AddComponent<MeshFilter>().sharedMesh = L.Make("Mani stones");
-        g.AddComponent<MeshRenderer>().sharedMaterials = new[] { UseOr("M_StoneWall", new Color(0.45f, 0.43f, 0.4f)), UseOr("M_Slate", new Color(0.32f, 0.33f, 0.35f)), UseOr("M_White", Color.white) };
+        g.AddComponent<MeshRenderer>().sharedMaterials = new[] { UseOr("M_StoneWall", new Color(0.45f, 0.43f, 0.4f)), Mani(), UseOr("M_X_Boulder", Color.white) };
         BoxCollider c = g.AddComponent<BoxCollider>();
         c.center = new Vector3(0, 0.45f, 0);
         c.size = new Vector3(len, 1.0f, 1.0f);
@@ -564,7 +647,7 @@ public static partial class NamcheSetup
         // the trail: worn flagstones over packed earth, and the village alleys get their relief
         Material road = AssetDatabase.LoadAssetAtPath<Material>(Gen + "/Materials/M_X_Road.mat"), paving = AssetDatabase.LoadAssetAtPath<Material>(Gen + "/Materials/M_X_Paving.mat");
         Texture2D slate = Tex("T_Slate_D"), slateN = Tex("T_Slate_N"), blockN = Tex("T_StoneBlock_N");
-        if (road != null && slate != null)
+        if (road != null && slate != null && !HasTex("T_Flagstone_D"))
         {
             road.SetTexture("_BaseMap", slate);
             road.SetTextureScale("_BaseMap", new Vector2(0.42f, 0.42f));
@@ -573,7 +656,7 @@ public static partial class NamcheSetup
             if (slateN != null) { road.SetTexture("_BumpMap", slateN); road.SetFloat("_BumpScale", 1.3f); road.EnableKeyword("_NORMALMAP"); }
             EditorUtility.SetDirty(road);
         }
-        if (paving != null && blockN != null) { paving.SetTexture("_BumpMap", blockN); paving.SetFloat("_BumpScale", 1.1f); paving.EnableKeyword("_NORMALMAP"); EditorUtility.SetDirty(paving); }
+        if (paving != null && blockN != null && !HasTex("T_Flagstone_D")) { paving.SetTexture("_BumpMap", blockN); paving.SetFloat("_BumpScale", 1.1f); paving.EnableKeyword("_NORMALMAP"); EditorUtility.SetDirty(paving); }
 
         Transform life = new GameObject("Trail life").transform;
         life.SetParent(root, false);
@@ -648,6 +731,17 @@ public static partial class NamcheSetup
         foreach (Transform t in air.Cast<Transform>().ToArray())
             if (t.name.StartsWith("Air_Plane")) DressPlane(t.gameObject, planes++);
 
+        if (HasTex("T_AirSkin_D"))                                                       // the detailed airport replaces the simple buildings
+        {
+            AirportUltra(air, life);
+            Transform a = air.Find("Terminal"), b = air.Find("Control tower"), c = air.Find("Hangar");
+            FlagLine(life, b.TransformPoint(3f, 11.3f, 3f), a.TransformPoint(-15.6f, 4.6f, 0f), 2.4f, 0, 11);
+            FlagLine(life, a.TransformPoint(15.6f, 5.6f, 0f), c.TransformPoint(-12.4f, 6.6f, 9f), 1.6f, 0, 12);
+            FlagLine(life, a.TransformPoint(-15f, 2.75f, 8.3f), a.TransformPoint(15f, 2.75f, 8.3f), 0.5f, 0, 13);
+            FlagLine(life, b.TransformPoint(-3f, 11.3f, 3f), b.TransformPoint(-17f, 4.5f, 6f), 1.5f, 1, 14);
+            Debug.Log("[Namche] airstrip: " + planes + " detailed planes.");
+            return;
+        }
         // flags from the tower to the terminal and from the terminal to the hangar, and a run along the verandah
         if (tower != null && terminal != null) FlagLine(life, tower.TransformPoint(1.8f, 11.7f, 1.8f), terminal.TransformPoint(11.6f, 4.3f, -1f), 1.6f, 0, 11);
         if (terminal != null && hangar != null) FlagLine(life, terminal.TransformPoint(-11.6f, 4.3f, -1f), hangar.TransformPoint(9.8f, 7.2f, 0f), 2.2f, 0, 12);

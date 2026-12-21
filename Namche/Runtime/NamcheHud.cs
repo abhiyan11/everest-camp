@@ -306,7 +306,7 @@ public class NamcheHud : MonoBehaviour
         }
         Put(fps, NamcheSettings.ShowFps && game != null ? Mathf.RoundToInt(game.fps) + " FPS   " + game.level : "");
         if (hintBox.alpha <= 0f) return;
-        Put(hint, !ride ? "W A S D   walk\nSHIFT   run\nSPACE   jump\nE   get on, open, use\nX   weapon\nM   map\n1 - 8   travel\nT   hold: time runs fast\nY   next weather\nESC   menu"
+        Put(hint, !ride ? "W A S D   walk\nSHIFT   run\nSPACE   jump\nE   get on, open, use\nCLICK   fists: mukka, ghussa, kuhino, laat\nRIGHT CLICK   block\nSPACE AT A WALL   climb over\nX   weapon\nM   map\n1 - 8   travel\nT   hold: time runs fast\nY   next weather\nESC   menu"
             : player.riding.isCar ? "W S   gas and brake\nA D   steer\nSPACE   handbrake\nF   lights\nB   horn\nR   repair\nE   get out"
             : "W S   gas and brake\nA D   steer\nSHIFT / CTRL   lean back / forward\nSPACE   slide the back wheel\nF   headlight\nR   repair\nE   get off");
     }

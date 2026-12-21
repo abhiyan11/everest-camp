@@ -392,10 +392,59 @@ fn uses_of(orig: &Value) -> Vec<(String, V3, f32)> {
     orig["uses"].as_array().unwrap().iter().map(|u| (u["kind"].as_str().unwrap().to_string(), [u["at"][0].as_f64().unwrap() as f32, u["at"][1].as_f64().unwrap() as f32, u["at"][2].as_f64().unwrap() as f32], u["r"].as_f64().unwrap() as f32)).collect()
 }
 
+/// What makes a Sherpa room lived in: the kitchen rack of copper and brass, the water urn, the tea churn,
+/// a cloth hanging, firewood and drying herbs. Placement shifts with the room so no two variants match.
+fn dress(it: &mut Item, r: &Room, v: usize, t: &str) {
+    let f = r.floor;
+    let seed = v * 7 + t.as_bytes()[0] as usize;
+    let back = -r.z + 0.12;
+    // the pot rack: three shelves along the back wall, each with bowls and plates leaning on it
+    let x0 = r.x0 + 0.4 + (seed % 3) as f32 * 0.3;
+    let w = (r.x1 - r.x0 - 1.6).min(2.6);
+    for k in 0..3 {
+        let y = f + 1.0 + k as f32 * 0.42;
+        it.bx("M_DarkWood", [x0 + w / 2.0, y, back + 0.14], [w, 0.04, 0.28], 0.0);
+        let n = (w / 0.3) as usize;
+        for i in 0..n {
+            let x = x0 + 0.15 + i as f32 * 0.3;
+            let m = if (i + k + seed) % 3 == 0 { "M_Gold" } else { "M_Copper" };
+            if (i + k) % 2 == 0 { it.tube(m, [x, y + 0.02, back + 0.14], [x, y + 0.14, back + 0.14], 0.07, 0.12, 12); }     // a bowl
+            else { it.tube(m, [x, y + 0.02, back + 0.05], [x, y + 0.3, back + 0.07], 0.13, 0.13, 14); }                      // a plate standing up
+        }
+    }
+    // a big copper water urn with a brass band, a long butter-tea churn and a kettle by the stove side
+    let ux = r.x0 + 0.35;
+    let uz = if seed % 2 == 0 { 1.6 } else { -1.2 };
+    it.tube("M_Copper", [ux, f, uz], [ux, f + 0.55, uz], 0.24, 0.27, 16);
+    it.tube("M_Copper", [ux, f + 0.55, uz], [ux, f + 0.7, uz], 0.27, 0.16, 16);
+    it.tube("M_Gold", [ux, f + 0.3, uz], [ux, f + 0.36, uz], 0.262, 0.265, 16);
+    let cz = uz + if uz > 0.0 { -0.7 } else { 0.7 };
+    it.tube("M_Wood", [ux, f, cz], [ux, f + 0.95, cz], 0.09, 0.09, 12);                                 // dongmo
+    for y in [0.15f32, 0.5, 0.85] { it.tube("M_Gold", [ux, f + y, cz], [ux, f + y + 0.04, cz], 0.096, 0.096, 12); }
+    it.tube("M_DarkWood", [ux, f + 0.95, cz], [ux, f + 1.25, cz], 0.012, 0.012, 5);
+    it.tube("M_Steel", [ux + 0.5, f + 0.48, cz], [ux + 0.5, f + 0.68, cz], 0.11, 0.08, 12);              // kettle on a stool
+    it.tube("M_Steel", [ux + 0.58, f + 0.6, cz], [ux + 0.72, f + 0.68, cz], 0.015, 0.01, 5);
+    it.bx("M_Wood", [ux + 0.5, f + 0.23, cz], [0.32, 0.46, 0.32], 0.0);
+    // a cloth wall hanging: brocade border, painted centre, a dowel and cords
+    let hz = r.z - 0.08;
+    let hx = r.x0 + 0.9 + (seed % 4) as f32 * 0.35;
+    let colours = ["M_X_Cloth_Saffron", "M_X_Cloth_Green", "M_X_Cloth_Indigo", "M_X_Cloth_Red"];
+    it.bx(colours[seed % 4], [hx, f + 1.75, hz], [0.75, 1.0, 0.02], 0.0);
+    it.bx(colours[(seed + 2) % 4], [hx, f + 1.8, hz - 0.012], [0.55, 0.7, 0.01], 0.0);
+    it.bx("M_Gold", [hx, f + 1.8, hz - 0.018], [0.18, 0.18, 0.01], 0.0);
+    it.tube("M_DarkWood", [hx - 0.45, f + 2.28, hz - 0.02], [hx + 0.45, f + 2.28, hz - 0.02], 0.015, 0.015, 6);
+    // a basket of firewood and herbs drying on a cord under the ceiling
+    let bx = r.x0 + 0.4;
+    let bz = -uz * 0.6;
+    it.tube("M_X_Bamboo", [bx, f, bz], [bx, f + 0.45, bz], 0.2, 0.25, 12);
+    for i in 0..5 { let a = i as f32 * 1.25; it.tube("M_Wood", [bx + 0.1 * a.cos(), f + 0.2, bz + 0.1 * a.sin()], [bx + 0.14 * a.cos(), f + 0.75, bz + 0.14 * a.sin()], 0.035, 0.03, 6); }
+    for i in 0..6 { let x = r.x0 + 0.8 + i as f32 * 0.35; it.tube("M_X_Cloth_Olive", [x, r.top - 0.25, 0.9], [x, r.top - 0.5, 0.9], 0.05, 0.02, 6); }
+}
+
 pub fn rooms(out: &mut Out, root: &std::path::Path) {
     let j: Value = serde_json::from_str(&std::fs::read_to_string(root.join("rooms.json")).unwrap()).unwrap();
     let rugs = ["M_X_Cloth_Red", "M_X_Cloth_Indigo", "M_X_Cloth_Maroon", "M_X_Cloth_Green"];
-    let walls = ["M_Room", "M_Plaster", "M_Room"];
+    let walls = ["M_Wood", "M_Plaster", "M_BlueWood"];
     for t in ["A", "B", "C", "L"] {
         let door = j["doors"].as_array().unwrap().iter().find(|d| d["type"] == t).unwrap();
         let g = |k: &str| door[k].as_f64().unwrap() as f32;
@@ -446,6 +495,7 @@ pub fn rooms(out: &mut Out, root: &std::path::Path) {
                     rug(&mut it, [(r.x0 + r.x1) / 2.0, f, 0.0], 1.6, 1.4, rugm);
                 }
             }
+            dress(&mut it, &r, v, t);
             it.lamp([(r.x0 + r.x1) / 2.0, r.top - 0.4, 0.0], 1.0, false);
             out.push(it);
         }

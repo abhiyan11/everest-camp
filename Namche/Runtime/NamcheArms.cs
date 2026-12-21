@@ -62,6 +62,18 @@ public class NamcheArms : MonoBehaviour
 
     public int Held { get { return held; } }
 
+    // bare hands
+    NamcheFight.Move blow, nextBlow, lastBlow;
+    float blowAt, fistsUntil, comboUntil, guard, saluteUntil, countUntil;
+    bool landed, saluted;
+    int count;
+    Text combo;
+    /// The fists are up.
+    public static bool Fists { get { return me != null && me.held < 0 && (me.guard > 0.2f || me.blow != NamcheFight.Move.None); } }
+    /// The fists are up to take a blow, not to give one.
+    public static bool Guarding { get { return me != null && me.held < 0 && me.blocking && me.blow == NamcheFight.Move.None; } }
+    bool blocking;
+
     void Awake() { me = this; player = GetComponent<NamchePlayer>(); foreach (GameObject g in models) g.SetActive(false); flash.enabled = false; flare.gameObject.SetActive(false); }
 
     public static void Say(string s) { if (me == null) return; me.Make(); me.said.text = s; me.sayUntil = Time.time + 3.2f; }
@@ -123,6 +135,7 @@ public class NamcheArms : MonoBehaviour
             Weapon w = All[held];
             bool quiet = Time.unscaledTime < waitUntil, fire = (w.auto ? FireHeld : Fire) && !quiet;
             aim = !w.blade && Aim && !reloading;
+            LowerFists();
             if (w.blade) Blade(w, fire, dt);
             else
             {
@@ -142,6 +155,8 @@ public class NamcheArms : MonoBehaviour
                 }
             }
         }
+        else if (can && !player.Vaulting) BareHands(dt);
+        else LowerFists();
         ready = aim ? 0.35f : Mathf.Max(0f, ready - dt);
         bool up = held >= 0 && !All[held].blade && ready > 0f && !reloading;
         NamcheBody body = player.body;
@@ -154,11 +169,81 @@ public class NamcheArms : MonoBehaviour
         {
             Vector3 e = player.cam.transform.eulerAngles;
             body.aimPitch = Mathf.DeltaAngle(0f, e.x);
-            if (up || slash > 0f) transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.Euler(0f, e.y, 0f), 1f - Mathf.Exp(-22f * dt));
+            if (up || slash > 0f || (held < 0 && (blocking || blow != NamcheFight.Move.None))) transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.Euler(0f, e.y, 0f), 1f - Mathf.Exp(-22f * dt));
         }
         Zoom = Mathf.MoveTowards(Zoom, aim ? 1f : 0f, dt * 5f);
         if (held >= 0) body.ShowAxe(false);
         Display(aim);
+    }
+
+    void LowerFists()
+    {
+        blow = nextBlow = NamcheFight.Move.None;
+        blocking = false;
+        guard = 0f;
+        NamcheBody b = player.body;
+        b.guard = b.salute = 0f;
+        b.strike = NamcheFight.Move.None;
+        b.strikeAt = 0f;
+    }
+
+    /// Mukka, ghussa, kuhino, laat: every click throws the next blow while the last one still rolls. In the air it is a flying kick.
+    void BareHands(float dt)
+    {
+        NamcheFight.Sounds();
+        NamcheBody b = player.body;
+        bool quiet = Time.unscaledTime < waitUntil, press = Fire && !quiet;
+        blocking = Aim && !quiet;
+        if (blocking) fistsUntil = Time.time + 1.2f;
+        if (press)
+        {
+            if (Time.time > fistsUntil && !saluted) { saluted = true; saluteUntil = Time.time + 0.65f; }       // the first fight of the day begins with a namaste
+            fistsUntil = Time.time + 4f;
+            NamcheFight.Move m = !player.OnGround ? NamcheFight.Move.UdneLaat : NamcheFight.After(Time.time < comboUntil ? lastBlow : NamcheFight.Move.None);
+            if (blow == NamcheFight.Move.None) { if (Time.time > saluteUntil) Throw(m); else nextBlow = m; }
+            else if (b.strikeAt > 0.35f) nextBlow = player.OnGround ? NamcheFight.After(blow) : NamcheFight.Move.None;
+        }
+        if (blow == NamcheFight.Move.None && nextBlow != NamcheFight.Move.None && Time.time > saluteUntil) Throw(nextBlow);
+        if (blow != NamcheFight.Move.None)
+        {
+            NamcheFight.Style s = NamcheFight.Of(blow);
+            blowAt += dt / (s.time * (player.Tired ? 1.35f : 1f));
+            if (!landed && blowAt >= s.land)
+            {
+                landed = true;
+                if (NamcheFight.Land(transform, blow, 1f, dust))
+                {
+                    count = Time.time < countUntil ? count + 1 : 1;
+                    countUntil = Time.time + 1.8f;
+                    player.Freeze(0.025f + s.power * 0.014f);
+                    player.Shake(0.05f + s.power * 0.05f);
+                }
+            }
+            if (nextBlow != NamcheFight.Move.None && blowAt > s.land + 0.24f) Throw(nextBlow);
+            else if (blowAt >= 1f) { blow = NamcheFight.Move.None; blowAt = 0f; }
+        }
+        guard = Time.time < fistsUntil && Time.time > saluteUntil ? 1f : 0f;
+        b.guard = blocking ? 1f : guard * 0.92f;
+        b.salute = Time.time < saluteUntil ? 1f : 0f;
+        b.strike = blow;
+        b.strikeAt = blowAt;
+        if (Time.time > fistsUntil + 60f) saluted = false;
+        if (b.guard > 0f || blow != NamcheFight.Move.None) b.ShowAxe(false);
+        else if (Time.time < fistsUntil + 0.5f) b.ShowAxe(player.riding == null);
+    }
+
+    void Throw(NamcheFight.Move m)
+    {
+        nextBlow = NamcheFight.Move.None;
+        NamcheFight.Style s = NamcheFight.Of(m);
+        if (!player.Spend(s.cost)) { blow = NamcheFight.Move.None; return; }
+        blow = lastBlow = m;
+        blowAt = 0f;
+        landed = false;
+        comboUntil = Time.time + s.time + 0.55f;
+        player.Lunge(s.step);
+        NamcheSounds.Play("Swing", transform.position + Vector3.up * 1.3f, 0.45f, m >= NamcheFight.Move.Laat ? 0.85f : Random.Range(1.25f, 1.45f));
+        if (m >= NamcheFight.Move.Kuhino) NamcheSounds.Any("Effort", 2, transform.position + Vector3.up * 1.6f, 0.35f);
     }
 
     void Blade(Weapon w, bool fire, float dt)
@@ -169,7 +254,7 @@ public class NamcheArms : MonoBehaviour
         hitAt = -1f;
         RaycastHit h;
         Vector3 d = transform.forward;
-        if (Physics.SphereCast(transform.position + Vector3.up * 1.1f, 0.35f, d, out h, 1.2f, NamchePlayer.SolidMask, QueryTriggerInteraction.Ignore)) Land(h, d, w.push, true);
+        if (Physics.SphereCast(transform.position + Vector3.up * 1.1f, 0.35f, d, out h, 1.2f, ~(1 << NamchePlayer.WaterLayer), QueryTriggerInteraction.Ignore) && !h.collider.transform.IsChildOf(transform)) Land(h, d, w.push, true);   // people too, not only walls
     }
 
     void Shoot(Weapon w)
@@ -241,6 +326,7 @@ public class NamcheArms : MonoBehaviour
         NamcheUI.Box(cross, NamcheUI.Gold, mid, Vector2.zero, new Vector2(3, 3));
         ammo = NamcheUI.Label(screen.transform, "", 30, Color.white, tr, new Vector2(-44, -112), TextAnchor.MiddleRight);
         purse = NamcheUI.Label(screen.transform, "", 26, NamcheUI.Gold, tr, new Vector2(-44, -74), TextAnchor.MiddleRight);
+        combo = NamcheUI.Write(screen.transform, "", NamcheUI.TitleFont, 46, Color.white, new Vector2(1, 0.5f), new Vector2(-70, 40), TextAnchor.MiddleRight, 3f);
         said = NamcheUI.Label(screen.transform, "", 28, Color.white, new Vector2(0.5f, 0), new Vector2(0, 250), TextAnchor.MiddleCenter);
     }
 
@@ -257,5 +343,12 @@ public class NamcheArms : MonoBehaviour
         c = Color.white;
         c.a = Mathf.Clamp01((sayUntil - Time.time) * 2f);
         said.color = c;
+        c.a = Mathf.Clamp01((countUntil - Time.time) * 1.6f);
+        combo.color = c;
+        if (c.a > 0f && lastBlow != NamcheFight.Move.None)
+        {
+            string s = NamcheFight.Of(lastBlow).name + (count > 1 ? "   x" + count : "");
+            if (combo.text != s) combo.text = s;
+        }
     }
 }

@@ -9,10 +9,10 @@ use std::collections::{BinaryHeap, HashSet};
 const SQUARE: (f32, f32) = (-196.0, -190.0);
 const MONASTERY: (f32, f32) = (40.0, -395.0);
 
-pub struct World<'a> { d: &'a Data, ribbons: std::collections::BTreeMap<(i32, i32, String), Item>, places: Vec<Value>, taken: Vec<(f32, f32, f32)>, flat: Vec<Value>, spots: Vec<Value>, routes: Vec<Value>, road_cells: HashSet<(i32, i32)>, rng: u64 }
+pub struct World<'a> { d: &'a Data, ribbons: std::collections::BTreeMap<(i32, i32, String), Item>, places: Vec<Value>, taken: Vec<(f32, f32, f32)>, flat: Vec<Value>, spots: Vec<Value>, routes: Vec<Value>, road_cells: HashSet<(i32, i32)>, tracks: Vec<(Vec<(f32, f32)>, f32)>, rng: u64 }
 
 impl<'a> World<'a> {
-    pub fn new(d: &'a Data) -> Self { World { d, ribbons: Default::default(), places: vec![], taken: vec![], flat: vec![], spots: vec![], routes: vec![], road_cells: HashSet::new(), rng: 0x9E3779B97F4A7C15 } }
+    pub fn new(d: &'a Data) -> Self { World { d, ribbons: Default::default(), places: vec![], taken: vec![], flat: vec![], spots: vec![], routes: vec![], road_cells: HashSet::new(), tracks: vec![], rng: 0x9E3779B97F4A7C15 } }
 
     fn rand(&mut self) -> f32 { self.rng ^= self.rng << 13; self.rng ^= self.rng >> 7; self.rng ^= self.rng << 17; (self.rng % 1_000_000) as f32 / 1_000_000.0 }
 
@@ -225,6 +225,7 @@ impl<'a> World<'a> {
             carry = l - (s - 2.5);
         }
         even.push(*p.last().unwrap());
+        self.tracks.push((even.clone(), width));
         // split into runs that are not on a road yet
         let mut runs: Vec<Vec<(f32, f32)>> = vec![];
         let mut cur = vec![];
@@ -388,6 +389,120 @@ impl<'a> World<'a> {
             self.spots.push(json!({"kind": "helipad", "x": x, "y": y, "z": z}));
             println!("helipad at ({x:.0}, {z:.0}), {y:.0} m");
         }
+    }
+
+    /// Boulder walls along the lanes, gates and fields by the lodges, masts and boulders on the trails, and the landslide.
+    pub fn scenery(&mut self, out: &mut Out) {
+        crate::scenic::items(out);
+        let mut g = crate::scenic::Rng(0x51CE_0F_BEEF_77);
+        let d = self.d;
+        let tracks = std::mem::take(&mut self.tracks);
+        let mut near: std::collections::HashMap<(i32, i32), Vec<(f32, f32, f32)>> = Default::default();
+        for (t, w) in &tracks { for p in t { near.entry(((p.0 / 8.0).floor() as i32, (p.1 / 8.0).floor() as i32)).or_default().push((p.0, p.1, w / 2.0)); } }
+        let off_road = |x: f32, z: f32, r: f32| { let (cx, cz) = ((x / 8.0).floor() as i32, (z / 8.0).floor() as i32); (-1..=1).all(|i| (-1..=1).all(|j| near.get(&(cx + i, cz + j)).map_or(true, |v| v.iter().all(|p| (p.0 - x).hypot(p.1 - z) > p.2 + r)))) };
+        let yaw_of = |dx: f32, dz: f32| (-dz).atan2(dx).to_degrees();
+        let yards: Vec<(f32, f32, f32, f32)> = self.places.iter().filter_map(|p| { let n = p["item"].as_str()?; let big = n.starts_with("Bld_Lodge"); if !big && !n.starts_with("Bld_Teahouse") { return None; } Some((p["x"].as_f64()? as f32, p["z"].as_f64()? as f32, p["turn"].as_f64()? as f32, if big { 10.5 } else { 8.5 })) }).collect();
+        let (mut walls, mut masts, mut gates, mut fields) = (0, 0, 0, 0);
+        let mut taken: Vec<(f32, f32, f32)> = vec![];
+        // yards: a gate in front, walls to both sides and back along the house
+        for (x, z, turn, r) in &yards {
+            let (s, c) = turn.to_radians().sin_cos();
+            let at = |u: f32, v: f32| (x + u * c + v * s, z - u * s + v * c);
+            let (gx, gz) = at(0.0, *r);
+            if (d.height(gx, gz) - d.height(*x, *z)).abs() > 2.6 || d.clear(gx, gz, &taken) < 3.0 { continue; }
+            self.place("Bld_Gate", gx, gz, *turn, None, 0.0);
+            gates += 1;
+            for side in [-1.0f32, 1.0] {
+                for (u, v, a) in [(side * 4.8, *r, 0.0), (side * 8.6, *r, 0.0), (side * 10.4, r - 2.1, 90.0), (side * 10.4, r - 6.0, 90.0)] {
+                    let (wx, wz) = at(u, v);
+                    if !off_road(wx, wz, 1.2) || d.clear(wx, wz, &taken) < 0.5 { continue; }
+                    let k = (g.f() * 4.0) as usize % 4;
+                    self.place(&format!("Bld_Boulders{k}"), wx, wz, turn + a, None, 0.0);
+                    walls += 1;
+                }
+            }
+            // a potato field beside or behind the house where the land allows it
+            if fields < 14 {
+                for (u, v) in [(21.0f32, -2.0f32), (-21.0, -2.0), (0.0, -19.0), (24.0, 14.0), (-24.0, 14.0)] {
+                    let (fx, fz) = at(u, v);
+                    if d.slope(fx, fz) > 0.34 || d.clear(fx, fz, &taken) < 9.0 || !off_road(fx, fz, 7.5) { continue; }
+                    if yards.iter().any(|y| (y.0 - fx).hypot(y.1 - fz) < 15.0) { continue; }
+                    let e = 2.0;                                                                  // rows run along the contour
+                    let (hx, hz) = (d.height(fx + e, fz) - d.height(fx - e, fz), d.height(fx, fz + e) - d.height(fx, fz - e));
+                    let yaw = yaw_of(-hz, hx);
+                    let mut it = Item::new(&format!("Field_{fields}"));
+                    crate::scenic::field(&mut it, &mut g, &|x, z| d.height(x, z), fx, fz, yaw, 18.0, 14.0);
+                    out.push(it);
+                    self.place(&format!("Field_{fields}"), 0.0, 0.0, 0.0, Some(0.0), 0.0);
+                    self.spots.push(json!({"kind": "field", "x": fx, "y": d.height(fx, fz), "z": fz}));
+                    let (s2, c2) = yaw.to_radians().sin_cos();
+                    for (u, v, a) in [(-8.0f32, 8.2f32, 0.0), (-4.0, 8.2, 0.0), (0.0, 8.2, 0.0), (4.0, 8.2, 0.0), (8.0, 8.2, 0.0), (-8.0, -8.2, 0.0), (-4.0, -8.2, 0.0), (4.0, -8.2, 0.0), (8.0, -8.2, 0.0), (-10.2, -6.0, 90.0), (-10.2, -2.0, 90.0), (-10.2, 2.0, 90.0), (-10.2, 6.0, 90.0), (10.2, -6.0, 90.0), (10.2, 2.0, 90.0), (10.2, 6.0, 90.0)] {
+                        let (wx, wz) = (fx + u * c2 + v * s2, fz - u * s2 + v * c2);
+                        if !off_road(wx, wz, 1.0) { continue; }
+                        let k = (g.f() * 4.0) as usize % 4;
+                        self.place(&format!("Bld_Boulders{k}"), wx, wz, yaw + a, None, 0.0);
+                        walls += 1;
+                    }
+                    taken.push((fx, fz, 13.0));
+                    fields += 1;
+                    break;
+                }
+            }
+        }
+        // lanes between boulder walls in the village
+        let mut used: HashSet<(i32, i32)> = HashSet::new();
+        for (t, w) in &tracks {
+            if *w > 2.5 { continue; }
+            let mut i = 1;
+            while i + 1 < t.len() && walls < 1100 {
+                let (a, b) = (t[i - 1], t[i + 1]);
+                let (dx, dz) = (b.0 - a.0, b.1 - a.1);
+                let l = dx.hypot(dz).max(1e-3);
+                for side in [-1.0f32, 1.0] {
+                    let (x, z) = (t[i].0 - dz / l * side * (w / 2.0 + 0.85), t[i].1 + dx / l * side * (w / 2.0 + 0.85));
+                    let (e0, e1) = (d.height(x - dx / l * 1.8, z - dz / l * 1.8), d.height(x + dx / l * 1.8, z + dz / l * 1.8));
+                    let key = ((x / 2.6).round() as i32, (z / 2.6).round() as i32);
+                    if (e0 - e1).abs() > 1.5 || d.clear(x, z, &taken) < 1.2 || !off_road(x, z, 0.5) || !off_road(x - dx / l * 1.9, z - dz / l * 1.9, 0.3) || !off_road(x + dx / l * 1.9, z + dz / l * 1.9, 0.3) || !used.insert(key) { continue; }
+                    let k = (g.f() * 4.0) as usize % 4;
+                    self.place(&format!("Bld_Boulders{k}"), x, z, yaw_of(dx, dz), None, 0.0);
+                    walls += 1;
+                }
+                i += 2;
+            }
+        }
+        // the trails: a mast or a cluster of boulders every so often
+        let mut slide = false;
+        for (t, w) in &tracks {
+            if *w < 2.5 { continue; }
+            let mut i = 14;
+            while i + 1 < t.len() {
+                let (dx, dz) = (t[i + 1].0 - t[i - 1].0, t[i + 1].1 - t[i - 1].1);
+                let l = dx.hypot(dz).max(1e-3);
+                let side = if g.f() < 0.5 { -1.0 } else { 1.0 };
+                let r = w / 2.0 + g.r(1.6, 2.6);
+                let (x, z) = (t[i].0 - dz / l * side * r, t[i].1 + dx / l * side * r);
+                if d.clear(x, z, &taken) > 1.5 && off_road(x, z, 1.3) {
+                    let q = g.f();
+                    let (n, turn) = if q < 0.3 { (format!("Bld_Darchor{}", (g.f() * 2.0) as usize % 2), g.r(0.0, 360.0)) } else if q < 0.75 { (format!("Bld_Rocks{}", (g.f() * 3.0) as usize % 3), g.r(0.0, 360.0)) } else { (format!("Bld_Boulders{}", (g.f() * 4.0) as usize % 4), yaw_of(dx, dz)) };
+                    self.place(&n, x, z, turn, None, 0.0);
+                    masts += 1;
+                }
+                let (hu, hd) = (d.height(t[i].0 - dz / l * 8.0, t[i].1 + dx / l * 8.0), d.height(t[i].0 + dz / l * 8.0, t[i].1 - dx / l * 8.0));
+                let along = (d.height(t[i].0 + dx / l * 10.0, t[i].1 + dz / l * 10.0) - d.height(t[i].0 - dx / l * 10.0, t[i].1 - dz / l * 10.0)).abs() / 20.0;
+                if !slide && i > 100 && along < 0.12 && (0.22..0.6).contains(&((hu - hd).abs() / 16.0)) && d.clear(t[i].0, t[i].1, &taken) > 12.0 {
+                    let up = if hu > hd { 1.0 } else { -1.0 };
+                    let mut it = Item::new("Field_Landslide");
+                    crate::scenic::landslide(&mut it, &mut g, &|x, z| d.height(x, z), t[i].0, t[i].1, (dx / l, dz / l), (-dz / l * up, dx / l * up));
+                    out.push(it);
+                    self.place("Field_Landslide", 0.0, 0.0, 0.0, Some(0.0), 0.0);
+                    self.spots.push(json!({"kind": "landslide", "x": t[i].0, "y": d.height(t[i].0, t[i].1), "z": t[i].1}));
+                    println!("landslide at ({:.0}, {:.0})", t[i].0, t[i].1);
+                    slide = true;
+                }
+                i += 9 + (g.f() * 12.0) as usize;
+            }
+        }
+        println!("scenery: {walls} boulder walls, {gates} gates, {fields} fields, {masts} things on the trails");
     }
 
     pub fn flush(&mut self, out: &mut Out) {

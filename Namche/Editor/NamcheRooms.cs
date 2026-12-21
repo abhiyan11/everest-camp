@@ -78,7 +78,7 @@ public static partial class NamcheSetup
         {
             string type = Type(h.parent.name), room = h == clothShop ? "Shop_Cloth" : h == armsShop ? "Shop_Arms" : "Home_" + type + (type == "L" ? 0 : opened % 2);
             string other = "Home_" + type + "_V" + (opened % 3);                // three out of five homes get one of the new layouts from namche-gen
-            if (room.StartsWith("Home_") && opened % 5 >= 2 && made.ContainsKey(other)) room = other;
+            if (room.StartsWith("Home_") && made.ContainsKey(other)) room = other;
             RItem ri;
             items.TryGetValue(room, out ri);
             OpenHouse(h, d.doors.First(x => x.type == type), ri, made, room);
@@ -157,6 +157,7 @@ public static partial class NamcheSetup
                 up[v + i] = new Vector3(f[n + i * 3], f[n + i * 3 + 1], f[n + i * 3 + 2]);
                 uv[v + i] = new Vector2(f[u + i * 2], f[u + i * 2 + 1]);
             }
+            if (p.mat.StartsWith("M_X_Flag_")) FlagPrint(at, up, uv, v, p.verts);
             for (int i = 0; i < t.Length; i++) t[i] += v;
             tris.Add(t);
             v += p.verts;
