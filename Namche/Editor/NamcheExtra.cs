@@ -144,6 +144,9 @@ public static partial class NamcheSetup
                     }
             rocks.Rebuild();
         }
+        AirportLife(root);                                                        // the detailed planes, flags, loads and drums
+        Trails(root);                                                             // flagstones, prayer flags and mani stones along the roads
+        Heritage(root);                                                           // the Sketchfab Sherpa house, when its model is there
         Ambience(root, x);
         Transport(root);
         NamcheGame game = UnityEngine.Object.FindAnyObjectByType<NamcheGame>();

@@ -21,6 +21,11 @@ A Himalayan open-world game for Unity 6 (URP), set on a 16 km map of the Khumbu 
 - **More weapons:** an AK-pattern rifle, a revolver, and melee weapons: ice axe, hasiya sickle, lathi staff
 - **More clothes:** down jackets, Newar haku patasi and the bhadgaule topi
 - **Moods and anger:** run into people, hit them or shoot near them and they get angry; most scold you, the tough ones come up and shout
+- **A premium opening:** a film-style loading screen with captions about each place and an engraved serif title under सगरमाथा. The start screen fades in slowly, and the menu cards sit over a soft blur.
+- **Traditional trails:** flagstone roads with relief, prayer flags strung across them, and mani stones and mani walls beside them
+- **A detailed mountain plane:** a high-wing twin turboprop with spinning propellers, a flashing beacon and strobes. The airstrip has prayer flags, porters' loads and fuel drums.
+- **Sherpa houses:** add "Traditional House." by Bhuwan Khadka (Sketchfab, CC BY 4.0) to `Namche/Models/Heritage` and it is placed in the hamlets; see `UNITY_GUIDE.md`
+- **Special thanks:** @a_bn56, @sugg.aam and @avinesh_7371
 
 ## Folders
 

@@ -735,6 +735,7 @@ t.drawTreesAndFoliage = false;                      // "Rocks and plants" draws 
         bloom.threshold.value = 0.95f;
         bloom.intensity.value = 0.38f;
         bloom.scatter.value = 0.68f;
+        SunGlare(l);
         foreach (VolumeComponent vc in look.components) AssetDatabase.AddObjectToAsset(vc, look);
         EditorUtility.SetDirty(look);
         vol.sharedProfile = look;
