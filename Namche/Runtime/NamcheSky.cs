@@ -243,7 +243,7 @@ public class NamcheSky : MonoBehaviour
         // the air between you and the mountains
         Color haze = Color.Lerp(At(Haze, e), At(Haze, e).grayscale * Color.white * 1.05f, overcast * 0.7f) + flashC * 0.3f;
         Shader.SetGlobalVector("_NamcheFogColor", new Vector4(haze.r, haze.g, haze.b, 1f));
-        Shader.SetGlobalVector("_NamcheFogParams", new Vector4(1.3e-4f * fogMul, 1f / 1100f, 0f, Mathf.Lerp(0.92f, 0.985f, Mathf.Clamp01((fogMul - 1f) / 3f))));
+        Shader.SetGlobalVector("_NamcheFogParams", new Vector4(1.7e-4f * fogMul, 1f / 1100f, 0f, Mathf.Lerp(0.92f, 0.985f, Mathf.Clamp01((fogMul - 1f) / 3f))));
         Shader.SetGlobalVector("_NamcheSunGlow", glow * Mathf.Lerp(0.6f, 0.15f, overcast));
         Shader.SetGlobalVector("_NamcheMist", new Vector4(mist, 240f, ValleyFloor(), 0f));
 

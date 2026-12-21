@@ -68,6 +68,16 @@ public static partial class NamcheSetup
         Plain(mats, "M_X_Asphalt", C("#3b3d40"), 0f, 0.18f);
         Plain(mats, "M_X_Road", C("#7d6a52"), 0f, 0.08f);
         Plain(mats, "M_X_Verge", C("#6a6146"), 0f, 0.04f);
+        Material Rocky(string n, string tex, Color c, float tile)
+        {
+            Material m = Plain(mats, n, c, 0f, 0.12f);
+            m.SetTexture("_BaseMap", Tex(tex));
+            m.SetTextureScale("_BaseMap", Vector2.one * tile);
+            return m;
+        }
+        Rocky("M_X_Boulder", "T_L_rock_D", new Color(1.25f, 1.2f, 1.12f), 0.8f);
+        Rocky("M_X_Soil", "T_L_path_D", new Color(0.72f, 0.58f, 0.47f), 1f);
+        foreach (var kv in new Dictionary<string, string> { { "M_X_Crop", "#4f7a2c" }, { "M_X_CropDark", "#36591f" } }) { Material m = Plain(mats, kv.Key, C(kv.Value), 0f, 0.2f); m.SetFloat("_Cull", 0f); m.doubleSidedGI = true; }
         Material paving = Plain(mats, "M_X_Paving", Color.white, 0f, 0.15f);
         Material stone = Use("M_StoneBlock");
         if (stone != null && stone.HasProperty("_BaseMap")) { paving.SetTexture("_BaseMap", stone.GetTexture("_BaseMap")); paving.SetColor("_BaseColor", new Color(0.82f, 0.8f, 0.76f)); }
@@ -111,16 +121,16 @@ public static partial class NamcheSetup
         {
             GameObject prefab = ExtraPrefab(p.item);
             if (prefab == null) { Warn("namche-gen placed an unknown item: " + p.item); continue; }
-            string kind = p.item.StartsWith("Road_") ? "Roads" : p.item.StartsWith("Alley_") ? "Alleys" : p.item.StartsWith("Air_") ? "Airstrip" : "Buildings";
+            string kind = p.item.StartsWith("Road_") ? "Roads" : p.item.StartsWith("Alley_") ? "Alleys" : p.item.StartsWith("Field_") ? "Fields" : p.item.StartsWith("Air_") ? "Airstrip" : "Buildings";
             Transform parent;
             if (!groups.TryGetValue(kind, out parent)) { parent = new GameObject(kind).transform; parent.SetParent(root, false); groups[kind] = parent; }
             GameObject g = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
             g.transform.SetParent(parent, false);
             g.transform.SetPositionAndRotation(new Vector3(p.x, p.y, p.z), Quaternion.Euler(0f, p.turn, 0f));
             MeshRenderer r = g.GetComponent<MeshRenderer>();
-            bool ribbon = kind == "Roads" || kind == "Alleys" || p.item == "Air_Runway" || p.item == "Air_Apron";
-            if (ribbon) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;      // flat on the ground: casting shadows costs and shows nothing
-            else
+            bool ribbon = kind == "Roads" || kind == "Alleys" || kind == "Fields" || p.item == "Air_Runway" || p.item == "Air_Apron";
+            if (ribbon && kind != "Fields") r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;      // flat on the ground: casting shadows costs and shows nothing
+            else if (!ribbon)
             {
                 float size = r.bounds.size.magnitude;                                            // small things fade out sooner than big ones
                 LODGroup lg = g.AddComponent<LODGroup>();
@@ -130,6 +140,7 @@ public static partial class NamcheSetup
                 if (rocks != null) rocks.free.Add(new Vector3(p.x, p.z, Mathf.Min(size * 0.45f, 14f)));
             }
             GameObjectUtility.SetStaticEditorFlags(g, StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccludeeStatic | StaticEditorFlags.ReflectionProbeStatic);
+            if (p.item.StartsWith("Bld_Boulders") || p.item.StartsWith("Bld_Rocks") || p.item.StartsWith("Bld_Darchor")) GameObjectUtility.SetStaticEditorFlags(g, StaticEditorFlags.OccludeeStatic);   // many copies share one mesh
             if (p.item.StartsWith("Air_Plane")) GameObjectUtility.SetStaticEditorFlags(g, 0);    // planes take off
             n++;
         }
@@ -144,6 +155,7 @@ public static partial class NamcheSetup
                     }
             rocks.Rebuild();
         }
+        Scenic(root);
         Ambience(root, x);
         Transport(root);
         NamcheGame game = UnityEngine.Object.FindAnyObjectByType<NamcheGame>();
